@@ -1,0 +1,60 @@
+:root { color-scheme: light; --bg: #fff; --panel: #f3f4f7; --text: #1b2230; --subtle: #4c5566; --accent: #2f45c5; --on-accent: #fff; --soft: #e8ebfb; --line: #868fa1; --danger: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #11141d; --panel: #191d2a; --text: #f0f2f8; --subtle: #b3bacb; --accent: #a9b6ff; --on-accent: #11141d; --soft: #2a3150; --line: #7a849c; --danger: #ffb4ab; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { max-width: 1180px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; background: var(--bg); color: var(--text); font: 1rem/1.6 "Chiron GoRound TC", "Noto Sans TC", sans-serif; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h1 { font-size: 1.5rem; font-weight: 500; }
+h2 { font-size: 1.3rem; font-weight: 500; outline: none; }
+h3 { margin: 1.8rem 0 0.8rem; font-size: 1.1rem; font-weight: 500; }
+a { color: var(--accent); text-underline-offset: 0.25em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button { min-height: 44px; padding: 0 1.2rem; border: 1px solid var(--line); border-radius: 22px; background: transparent; color: var(--text); font: inherit; white-space: nowrap; cursor: pointer; }
+button:hover { background: var(--soft); }
+button:disabled { opacity: 0.45; cursor: default; }
+.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 500; }
+.primary:hover { background: var(--accent); filter: brightness(1.1); }
+.danger { border-color: var(--danger); color: var(--danger); }
+label { display: block; color: var(--subtle); font-size: 0.95rem; }
+input { display: block; width: 100%; min-width: 0; height: 46px; margin-top: 0.2rem; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
+input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.status { min-height: 1.6rem; margin-bottom: 1rem; color: var(--subtle); }
+.status.is-error, .form-message { color: var(--danger); }
+.app { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.shows-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.8rem; }
+.event-list, .songs { padding: 0; list-style: none; }
+.event-list button { display: block; width: 100%; padding: 0.6rem 1rem; border: 0; border-radius: 18px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.event-list button[aria-current] { background: var(--soft); color: var(--accent); }
+.event-list small { display: block; color: var(--subtle); font-size: 0.92rem; }
+.undo { margin-top: 1.2rem; padding: 1rem; border-radius: 20px; background: var(--panel); }
+.undo p { margin-bottom: 0.6rem; overflow-wrap: anywhere; }
+.editor, .placeholder { padding: 1.5rem; border-radius: 28px; background: var(--panel); }
+.placeholder { color: var(--subtle); }
+.back { display: none; margin-bottom: 1rem; }
+.basics { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.song { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; margin-bottom: 0.8rem; padding: 1rem; border-radius: 20px; background: var(--bg); }
+.song-tools { display: flex; grid-column: 1 / -1; align-items: center; gap: 0.5rem; }
+.song-tools::before { margin-right: auto; white-space: nowrap; color: var(--subtle); content: "第 " counter(song) " 首"; }
+.songs { counter-reset: song; }
+.song { counter-increment: song; }
+.actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.8rem; margin: 1rem -1.5rem -1.5rem; padding: 1rem 1.5rem; border-radius: 0 0 28px 28px; background: var(--panel); }
+.form-message { flex: 1 1 14rem; align-self: center; }
+dialog { width: min(26rem, calc(100% - 2rem)); padding: 1.5rem; border: 0; border-radius: 24px; background: var(--bg); color: var(--text); }
+dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+dialog div { display: flex; justify-content: flex-end; gap: 0.8rem; margin-top: 1.2rem; }
+@media (max-width: 760px) {
+  .app { display: block; }
+  .placeholder { display: none; }
+  .is-editing .shows { display: none; }
+  .back { display: inline-block; }
+  .basics, .song { grid-template-columns: minmax(0, 1fr); }
+  .editor { padding: 1rem; }
+  .actions { margin: 1rem -1rem -1rem; padding: 0.8rem 1rem; }
+}
+@media (max-width: 380px) {
+  .song-tools { gap: 0.4rem; }
+  .song-tools button { min-width: 40px; padding: 0 0.6rem; }
+}

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>忘憂 歌單後台</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="admin.css?v=1" />
+</head>
+<body>
+  <header class="top">
+    <h1>歌單後台</h1>
+    <a href="./" target="_blank" rel="noopener">看網站</a>
+  </header>
+  <p id="status" class="status" role="status">正在讀取歌單…</p>
+
+  <main id="app" class="app" hidden>
+    <section class="shows" aria-labelledby="showsHeading">
+      <div class="shows-head">
+        <h2 id="showsHeading">演出</h2>
+        <button id="addEvent" type="button" class="primary">新增演出</button>
+      </div>
+      <ul id="eventList" class="event-list"></ul>
+      <div id="undoBox" class="undo" hidden>
+        <p>上一次修改：<span id="undoSummary"></span></p>
+        <button id="undo" type="button">復原這次修改</button>
+      </div>
+    </section>
+
+    <form id="editor" class="editor" novalidate hidden>
+      <button id="back" type="button" class="back">返回演出列表</button>
+      <h2 id="editorHeading" tabindex="-1"></h2>
+      <div class="basics">
+        <label>日期<input id="date" type="date" required /></label>
+        <label>活動名稱<input id="title" type="text" maxlength="100" autocomplete="off" required /></label>
+      </div>
+      <h3>歌單</h3>
+      <ol id="songs" class="songs"></ol>
+      <button id="addSong" type="button">新增一首歌</button>
+      <div class="actions">
+        <p id="formMessage" class="form-message" role="alert"></p>
+        <button id="remove" type="button" class="danger">刪除這場</button>
+        <button id="save" type="submit" class="primary">儲存</button>
+      </div>
+    </form>
+    <p id="placeholder" class="placeholder">選一場演出開始修改，或新增一場。</p>
+  </main>
+
+  <template id="songTemplate">
+    <li class="song">
+      <div class="song-tools">
+        <button type="button" data-move="-1" aria-label="往上移">↑</button>
+        <button type="button" data-move="1" aria-label="往下移">↓</button>
+        <button type="button" data-remove>移除</button>
+      </div>
+      <label>歌名<input name="song" type="text" maxlength="150" autocomplete="off" /></label>
+      <label>原唱<input name="artist" type="text" maxlength="45" autocomplete="off" /></label>
+      <label>原曲連結<input name="link" type="url" inputmode="url" maxlength="300" autocomplete="off" placeholder="YouTube 網址" /></label>
+      <label>我們的演出影片<input name="video" type="url" inputmode="url" maxlength="300" autocomplete="off" placeholder="YouTube 網址，沒有可以留空" /></label>
+    </li>
+  </template>
+
+  <dialog id="confirm">
+    <form method="dialog">
+      <p id="confirmText"></p>
+      <div><button value="no">取消</button><button id="confirmYes" value="yes" class="primary"></button></div>
+    </form>
+  </dialog>
+  <script src="admin.js?v=1"></script>
+</body>
+</html>
