@@ -40,7 +40,7 @@ async function call(action, data = {}) {
 
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll("#app button, #app input").forEach((el) => { el.disabled = value; });
+  document.querySelectorAll("#app button, #app input, #tabs button, #undo, .list-form button, .list-form input").forEach((el) => { el.disabled = value; });
 }
 
 function applySnapshot(result) {
@@ -48,6 +48,7 @@ function applySnapshot(result) {
   $("undoBox").hidden = !result.undo;
   $("undoSummary").textContent = result.undo;
   renderList();
+  applyLists(result.lists);
 }
 
 function renderList() {
@@ -189,11 +190,25 @@ async function leaveEditor(next) {
 }
 
 function updateMoveButtons() {
-  const items = Array.from($("songs").children);
-  items.forEach((item, index) => {
-    item.querySelector('[data-move="-1"]').disabled = index === 0;
-    item.querySelector('[data-move="1"]').disabled = index === items.length - 1;
+  document.querySelectorAll(".songs").forEach(({ children }) => {
+    Array.from(children).forEach((item, index) => {
+      item.querySelector('[data-move="-1"]').disabled = index === 0;
+      item.querySelector('[data-move="1"]').disabled = index === children.length - 1;
+    });
   });
+}
+
+/** Handles the move and remove buttons of one row. Returns false for any other click. */
+function editRow(event) {
+  const button = event.target.closest("button");
+  const item = button?.closest(".song");
+  if (!item) return false;
+  if (button.dataset.move === "-1") item.previousElementSibling?.before(item);
+  else if (button.dataset.move === "1") item.nextElementSibling?.after(item);
+  else item.remove();
+  updateMoveButtons();
+  if (button.dataset.move) (button.disabled ? item.querySelector("[data-move]:not(:disabled)") : button)?.focus();
+  return true;
 }
 
 function isYouTubeLink(text) {
@@ -349,7 +364,8 @@ async function recoverRemove(removed) {
 /** The script undoes whatever came last, so check first that it is still the change shown on this page. */
 async function undoLast() {
   if (busy) return;
-  const shown = JSON.stringify([$("undoSummary").textContent, events]);
+  const getShown = () => JSON.stringify([$("undoSummary").textContent, events, Object.values(lists).map(({ latest }) => latest)]);
+  const shown = getShown();
   setStatus("正在確認上一次修改…");
   setBusy(true);
   try {
@@ -362,14 +378,13 @@ async function undoLast() {
     return;
   }
   closeEditor();
-  if (JSON.stringify([$("undoSummary").textContent, events]) !== shown) {
+  if (getShown() !== shown) {
     setStatus("試算表剛剛在別處被修改，所以還沒復原。列表已更新，請確認「上一次修改」是你要復原的那一筆。", true);
     return;
   }
-  const before = JSON.stringify(events);
   await run("undo", {}, "正在復原…", "已復原上一次修改。", closeEditor, async (error) => {
     if (!error.isUncertain) return false;
-    const isUndone = JSON.stringify(events) !== before;
+    const isUndone = getShown() !== shown;
     setStatus(isUndone ? "已復原上一次修改。" : "這次沒有復原成功，請再試一次。", !isUndone);
     return true;
   });
@@ -404,25 +419,219 @@ $("addSong").addEventListener("click", () => {
   updateMoveButtons();
 });
 $("songs").addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  const item = button?.closest(".song");
-  if (!item) return;
-  if (button.dataset.move === "-1") item.previousElementSibling?.before(item);
-  else if (button.dataset.move === "1") item.nextElementSibling?.after(item);
-  else {
-    item.remove();
-    $("addSong").focus();
-  }
-  updateMoveButtons();
+  if (!editRow(event)) return;
+  if (!event.target.closest("[data-move]")) $("addSong").focus();
   writeDraft();
-  if (button.dataset.move) (button.disabled ? item.querySelector("[data-move]:not(:disabled)") : button)?.focus();
 });
-window.addEventListener("beforeunload", (event) => { if (isDirty()) event.preventDefault(); });
+
+/* ---------- Homepage lists: cover videos and the pictures next to "關於忘憂" ---------- */
+
+const PHOTO_EDGE = 1280;
+const PHOTO_LENGTH = 400000; // Characters of base64, about 300 KB.
+const PHOTO_LIMIT = 12;
+const lists = Object.fromEntries(["covers", "photos"].map((name) => [name, { name, form: $(`${name}Form`), rev: "", saved: "[]", latest: null }]));
+const listItemsEl = ({ form }) => form.querySelector(".songs");
+const listMessage = ({ form }, text) => { form.querySelector(".form-message").textContent = text; };
+
+function readList(list) {
+  return Array.from(listItemsEl(list).children, (item) => list.name === "covers"
+    ? { title: tidy(item.querySelector('[name="title"]').value), link: tidy(item.querySelector('[name="link"]').value) }
+    : { image: item.dataset.image, note: tidy(item.querySelector('[name="note"]').value) });
+}
+
+const isListDirty = (list) => JSON.stringify(readList(list)) !== list.saved;
+
+function addListItem(list, data = {}, atTop = false) {
+  const item = $(`${list.name}Template`).content.firstElementChild.cloneNode(true);
+  item.querySelectorAll("input").forEach((input) => { input.value = data[input.name] || ""; });
+  if (list.name === "photos") {
+    item.dataset.image = data.image;
+    showPhoto(item.querySelector("img"), data.image);
+  }
+  listItemsEl(list)[atTop ? "prepend" : "append"](item);
+  return item;
+}
+
+async function showPhoto(image, value) {
+  const id = /^上傳:(.+)$/.exec(value)?.[1];
+  if (!id) {
+    image.src = value;
+    return;
+  }
+  try {
+    const result = await (await fetch(`${API_URL}?photo=${encodeURIComponent(id)}`)).json();
+    if (result.ok) image.src = `data:${result.type};base64,${result.data}`;
+  } catch {}
+}
+
+function fillList(list) {
+  listItemsEl(list).replaceChildren();
+  list.latest.items.forEach((item) => addListItem(list, item));
+  list.rev = list.latest.rev;
+  list.saved = JSON.stringify(readList(list));
+  listMessage(list, "");
+  updateMoveButtons();
+}
+
+/** Takes the newest lists from the spreadsheet, without touching a list that is being edited. */
+function applyLists(latest) {
+  Object.values(lists).forEach((list) => {
+    list.latest = latest?.[list.name] || null;
+    if (list.latest && list.latest.rev !== list.rev && !isListDirty(list)) fillList(list);
+  });
+}
+
+function showView(view) {
+  $("tabs").querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+  $("app").hidden = view !== "shows";
+  Object.values(lists).forEach((list) => {
+    list.form.hidden = view !== list.name;
+    const isReady = Boolean(list.latest);
+    list.form.querySelectorAll("[data-add], .file, .actions button").forEach((el) => { el.hidden = !isReady; });
+    if (view === list.name && !isReady) listMessage(list, "這個功能要先更新 Apps Script：換上新版程式碼、執行 setup，再把部署更新成新版本。");
+  });
+}
+
+function validateList(list) {
+  let problem = null;
+  if (list.name === "covers") {
+    list.form.querySelectorAll(".songs input").forEach((input) => {
+      const isValid = input.name === "link" ? isYouTubeLink(input.value.trim()) : input.value.trim();
+      if (isValid) return input.removeAttribute("aria-invalid");
+      input.setAttribute("aria-invalid", "true");
+      problem ||= { input, text: input.name === "link" ? "請貼上單支影片的 YouTube 網址。" : "有一支影片還沒填歌名。" };
+    });
+  }
+  listMessage(list, problem?.text || "");
+  problem?.input.focus();
+  return !problem;
+}
+
+async function saveList(list) {
+  if (busy) return;
+  const showListError = (text) => { setStatus(text, true); listMessage(list, text); };
+  listMessage(list, "");
+  setBusy(true);
+  let error = null;
+  try {
+    // Send new pictures first. One that was already sent keeps its number, so trying again does not send it twice.
+    const pending = Array.from(listItemsEl(list).children).filter((item) => item.dataset.image?.startsWith("data:"));
+    for (const [index, item] of pending.entries()) {
+      setStatus(`正在上傳圖片（${index + 1} / ${pending.length}）…`);
+      const [, type, data] = /^data:([^;]+);base64,(.+)$/.exec(item.dataset.image);
+      item.dataset.image = (await call("upload", { type, data })).image;
+    }
+    setStatus("正在儲存…");
+    const result = await call("saveList", { name: list.name, rev: list.rev, items: readList(list) });
+    finishList(list, result);
+  } catch (failure) {
+    error = failure;
+  }
+  if (error && (error.isUncertain || isConflict(error))) {
+    try {
+      setStatus("正在向試算表確認目前的內容…");
+      const result = await call("list");
+      const latest = result.lists?.[list.name];
+      if (latest && JSON.stringify(latest.items) === JSON.stringify(readList(list))) {
+        finishList(list, result);
+        error = null;
+      } else {
+        setBusy(false);
+        applySnapshot(result);
+        if (latest && latest.rev !== list.rev) {
+          if (await ask("你編輯的時候，這份清單已經在別處被修改。要用你現在填的內容蓋過去嗎？", "用我的內容")) {
+            list.rev = latest.rev;
+            return saveList(list);
+          }
+          error = new Error("還沒有儲存，你填的內容還在。想看最新的內容，請重新整理這一頁。");
+        } else error = new Error("這次沒有存進去，你填的內容還在，請再按一次「儲存」。");
+      }
+    } catch {
+      error = new Error("目前連不上試算表，不確定有沒有寫進去。你填的內容還留在這一頁，連線恢復後再按一次就會重新核對。");
+    }
+  }
+  setBusy(false);
+  updateMoveButtons();
+  if (error) showListError(error.message);
+}
+
+function finishList(list, result) {
+  list.saved = JSON.stringify(readList(list));
+  // The rows on screen already match, so only the version needs updating.
+  if (JSON.stringify(result.lists[list.name].items) === list.saved) list.rev = result.lists[list.name].rev;
+  applySnapshot(result);
+  setStatus(SAVED_MESSAGE);
+}
+
+/** Shrinks a picture in the browser, which also removes the location stored in phone photos. */
+async function shrinkPhoto(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, PHOTO_EDGE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (let quality = 0.85; quality > 0.3; quality -= 0.1) {
+    const data = canvas.toDataURL("image/jpeg", quality);
+    if (data.length <= PHOTO_LENGTH) return data;
+  }
+  throw new Error("Too large");
+}
+
+Object.values(lists).forEach((list) => {
+  list.form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!busy && validateList(list)) saveList(list);
+  });
+  list.form.addEventListener("input", (event) => {
+    event.target.removeAttribute("aria-invalid");
+    listMessage(list, "");
+  });
+  listItemsEl(list).addEventListener("click", editRow);
+});
+
+$("coversForm").querySelector("[data-add]").addEventListener("click", () => {
+  addListItem(lists.covers, {}, true).querySelector("input").focus();
+  updateMoveButtons();
+});
+
+$("photoFiles").addEventListener("change", async (event) => {
+  const files = Array.from(event.target.files);
+  const list = lists.photos;
+  const failed = [];
+  let skipped = 0;
+  for (const file of files) {
+    if (listItemsEl(list).children.length >= PHOTO_LIMIT) {
+      skipped += 1;
+      continue;
+    }
+    try { addListItem(list, { image: await shrinkPhoto(file) }); } catch { failed.push(file.name); }
+  }
+  event.target.value = "";
+  updateMoveButtons();
+  listMessage(list, [
+    failed.length ? `這些檔案打不開，請換成 JPG 或 PNG：${failed.join("、")}。` : "",
+    skipped ? `最多 ${PHOTO_LIMIT} 張，有 ${skipped} 張沒有加入。` : ""
+  ].join(""));
+  if (!failed.length && !skipped && files.length) setStatus("圖片已加入，按「儲存」後才會放上網站。");
+});
+
+$("tabs").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-view]");
+  if (button) showView(button.dataset.view);
+});
+
+window.addEventListener("beforeunload", (event) => { if (isDirty() || Object.values(lists).some(isListDirty)) event.preventDefault(); });
 window.addEventListener("hashchange", () => window.location.reload());
 
 call("list").then((result) => {
   applySnapshot(result);
-  $("app").hidden = false;
+  $("tabs").hidden = false;
+  showView("shows");
   if (result.hasVideo && restoreDraft()) {
     setStatus("上次有還沒儲存的修改，已經幫你放回來。確認後請按「儲存」，不要的話按「返回演出列表」。");
     return;

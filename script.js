@@ -31,6 +31,12 @@ const liveEventDateEl = document.getElementById("liveEventDate");
 const liveNoteEl = document.getElementById("liveNote");
 const liveTitleEl = document.getElementById("liveTitle");
 const searchSectionEl = document.querySelector(".search-section");
+const coversHeadingEl = document.getElementById("coversHeading");
+const coversEl = document.getElementById("covers");
+const aboutPhotosEl = document.getElementById("aboutPhotos");
+const photoStripEl = document.getElementById("photoStrip");
+const photoNavEl = document.getElementById("photoNav");
+const photoCountEl = document.getElementById("photoCount");
 const themeToggleEl = document.getElementById("themeToggle");
 const themeIconEl = document.getElementById("themeIcon");
 
@@ -127,6 +133,10 @@ function setPoster({ id, title }) {
     image.src = "images/live-poster.jpg";
     return;
   }
+  setYouTubeImage(image, id);
+}
+
+function setYouTubeImage(image, id) {
   // YouTube answers with a tiny grey picture when a video has no large thumbnail.
   image.onload = () => {
     if (image.naturalWidth > 120) return;
@@ -135,6 +145,108 @@ function setPoster({ id, title }) {
   };
   image.src = `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
 }
+
+// Covers that already have a picture in images/ keep using it.
+const coverImages = new Map(Array.from(coversEl.querySelectorAll(".cover"), (link) => [link.dataset.videoId, link.querySelector("img").getAttribute("src")]));
+
+/** Until the spreadsheet has the list, the covers written in index.html stay. */
+function renderCovers(covers) {
+  if (!Array.isArray(covers)) return;
+  const videos = covers.flatMap(({ title, link }) => {
+    const video = parseYouTubeLink(link);
+    return video ? [{ id: video.id, title: String(title || "").trim() || "翻唱影片" }] : [];
+  });
+  coversHeadingEl.hidden = coversEl.hidden = !videos.length;
+  const playing = coversEl.querySelector("[aria-current]")?.dataset.videoId;
+  coversEl.replaceChildren(...videos.map(({ id, title }) => {
+    const item = document.createElement("li");
+    item.innerHTML = `<a class="cover" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer" data-video-id="${id}"><span class="cover-frame"><img width="640" height="360" loading="lazy" alt="" /></span><span class="video-title" lang="ja">${escapeHtml(title)}</span></a>`;
+    if (id === playing) item.firstElementChild.setAttribute("aria-current", "true");
+    const image = item.querySelector("img");
+    if (coverImages.has(id)) image.src = coverImages.get(id);
+    else setYouTubeImage(image, id);
+    return item;
+  }));
+}
+
+const UPLOADED_PHOTO = /^上傳:([\w-]+)$/;
+
+/** Uploaded pictures come from the Apps Script. They never change, so keep them in the browser cache. */
+async function loadUploadedPhoto(id) {
+  const url = `${dataUrl}?photo=${encodeURIComponent(id)}`;
+  const cache = await window.caches?.open("band-photos").catch(() => null);
+  let response = await cache?.match(url);
+  if (!response) {
+    const result = await (await fetch(url)).json();
+    if (!result.ok || !/^image\/(jpeg|png|webp)$/.test(result.type)) throw new Error("No such photo");
+    const bytes = Uint8Array.from(window.atob(result.data), (char) => char.charCodeAt(0));
+    response = new Response(bytes, { headers: { "Content-Type": result.type } });
+    await cache?.put(url, response.clone()).catch(() => {});
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+function getPhotoIndex() {
+  return Math.round(photoStripEl.scrollLeft / (photoStripEl.clientWidth || 1));
+}
+
+function updatePhotoNav() {
+  const count = photoStripEl.children.length;
+  const index = Math.min(getPhotoIndex(), count - 1);
+  photoNavEl.hidden = count < 2;
+  if (count > 1) photoStripEl.tabIndex = 0;
+  else photoStripEl.removeAttribute("tabindex");
+  const text = `${index + 1} / ${count}`;
+  if (photoCountEl.textContent !== text) photoCountEl.textContent = text;
+  photoNavEl.querySelector('[data-step="-1"]').disabled = index <= 0;
+  photoNavEl.querySelector('[data-step="1"]').disabled = index >= count - 1;
+}
+
+function renderAboutPhotos(photos) {
+  const fallback = photoStripEl.firstElementChild;
+  const list = (Array.isArray(photos) ? photos : []).filter(({ image }) => UPLOADED_PHOTO.test(image) || /^https:\/\//.test(image));
+  if (!list.length) return;
+  // Nothing is downloaded until the visitor gets near this part of the page.
+  const show = () => {
+    photoStripEl.replaceChildren(...list.map(({ image, note }, index) => {
+      const item = document.createElement("li");
+      const picture = document.createElement("img");
+      const drop = () => {
+        item.remove();
+        if (!photoStripEl.children.length) photoStripEl.append(fallback);
+        updatePhotoNav();
+      };
+      picture.width = 1280;
+      picture.height = 720;
+      picture.alt = note || `忘憂的照片 ${index + 1}`;
+      picture.addEventListener("error", drop, { once: true });
+      const uploaded = UPLOADED_PHOTO.exec(image);
+      if (uploaded) loadUploadedPhoto(uploaded[1]).then((src) => { picture.src = src; }, drop);
+      else picture.src = image;
+      item.append(picture);
+      return item;
+    }));
+    photoStripEl.scrollLeft = 0;
+    updatePhotoNav();
+  };
+  if (!("IntersectionObserver" in window)) return show();
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
+    observer.disconnect();
+    show();
+  }, { rootMargin: "800px" });
+  observer.observe(aboutPhotosEl);
+}
+
+photoNavEl.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-step]");
+  if (!button) return;
+  photoStripEl.scrollTo({
+    left: (getPhotoIndex() + Number(button.dataset.step)) * photoStripEl.clientWidth,
+    behavior: reducedMotionQuery.matches ? "instant" : "smooth"
+  });
+});
+photoStripEl.addEventListener("scroll", updatePhotoNav, { passive: true });
 
 function showLiveEvent(event) {
   const picked = event.videos.find(({ id }) => id === pickedVideoId);
@@ -294,9 +406,11 @@ async function loadData() {
   eventEmptyEl.hidden = true;
 
   try {
-    const response = await fetch(dataUrl, { signal: controller.signal });
+    const response = await fetch(`${dataUrl}?v=2`, { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
+    const result = await response.json();
+    // An Apps Script that has not been updated yet answers with the songs only.
+    const { songs: data, covers, photos } = Array.isArray(result) ? { songs: result } : (result || {});
     if (!Array.isArray(data)) throw new Error("資料格式錯誤");
 
     allData = data.filter(Boolean).map(normalizeRow);
@@ -305,7 +419,9 @@ async function loadData() {
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
     renderBandStats();
+    renderCovers(covers);
     renderLiveEvents();
+    renderAboutPhotos(photos);
     renderEvents();
     if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();

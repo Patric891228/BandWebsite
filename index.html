@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="style.css?v=band-home-5" />
+  <link rel="stylesheet" href="style.css?v=managed-media-1" />
 </head>
 <body>
   <header class="site-header">
@@ -56,8 +56,8 @@
           </ul>
         </div>
       </div>
-      <h3 class="covers-heading">翻唱錄影</h3>
-      <ul class="covers" data-reveal>
+      <h3 id="coversHeading" class="covers-heading">翻唱錄影</h3>
+      <ul id="covers" class="covers" data-reveal>
         <li><a class="cover" href="https://www.youtube.com/watch?v=m69KOsz-Hl4" target="_blank" rel="noopener noreferrer" data-video-id="m69KOsz-Hl4"><span class="cover-frame"><img src="images/cover-hananibourei.jpg" width="640" height="360" loading="lazy" alt="" /></span><span class="video-title" lang="ja">花に亡霊</span></a></li>
         <li><a class="cover" href="https://www.youtube.com/watch?v=TB4X6PYYy5M" target="_blank" rel="noopener noreferrer" data-video-id="TB4X6PYYy5M"><span class="cover-frame"><img src="images/cover-shisouhan.jpg" width="640" height="360" loading="lazy" alt="" /></span><span class="video-title" lang="ja">思想犯</span></a></li>
         <li><a class="cover" href="https://www.youtube.com/watch?v=vR2Jm1TQBfU" target="_blank" rel="noopener noreferrer" data-video-id="vR2Jm1TQBfU"><span class="cover-frame"><img src="images/cover-sekakoi.jpg" width="640" height="360" loading="lazy" alt="" /></span><span class="video-title" lang="ja">世界は恋に落ちている</span></a></li>
@@ -147,7 +147,16 @@
   </main>
 
   <footer class="band-footer">
-    <img data-reveal src="images/band.jpg" width="1280" height="720" loading="lazy" alt="忘憂的團員在台上向觀眾揮手" />
+    <div id="aboutPhotos" class="about-photos" data-reveal>
+      <ul id="photoStrip" class="photo-strip">
+        <li><img src="images/band.jpg" width="1280" height="720" loading="lazy" alt="忘憂的團員在台上向觀眾揮手" /></li>
+      </ul>
+      <div id="photoNav" class="photo-nav" hidden>
+        <button type="button" data-step="-1" aria-label="上一張照片"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button>
+        <span id="photoCount" aria-live="polite"></span>
+        <button type="button" data-step="1" aria-label="下一張照片"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></button>
+      </div>
+    </div>
     <div class="band-copy" data-reveal>
       <section id="about">
         <h2>關於忘憂</h2>
@@ -165,6 +174,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=band-home-5"></script>
+  <script src="script.js?v=managed-media-1"></script>
 </body>
 </html>

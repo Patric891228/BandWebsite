@@ -29,6 +29,27 @@ const FIRST_VIDEOS = {
 };
 const FIRST_VIDEOS_EVENT = '一輩子的少女樂團';
 
+// 首頁的翻唱影片和「關於忘憂」圖片，各用一個分頁管理，由上到下就是網站上的順序。
+const LISTS = {
+  covers: {
+    sheet: '翻唱錄影', label: '翻唱影片', limit: 40, fields: ['title', 'link'], headers: ['歌名', '影片連結'],
+    first: [
+      ['花に亡霊', 'https://youtu.be/m69KOsz-Hl4'], ['思想犯', 'https://youtu.be/TB4X6PYYy5M'],
+      ['世界は恋に落ちている', 'https://youtu.be/vR2Jm1TQBfU'], ['君の知らない物語', 'https://youtu.be/wU0r9hDDcH8']
+    ]
+  },
+  photos: {
+    sheet: '關於圖片', label: '「關於忘憂」圖片', limit: 12, fields: ['image', 'note'], headers: ['圖片', '說明'],
+    first: [['https://patric891228.github.io/BandWebsite/images/band.jpg', '忘憂的團員在台上向觀眾揮手']]
+  }
+};
+// 後台上傳的圖片切成小段存在隱藏分頁，清單裡用「上傳:編號」指到它。
+const PHOTO_SHEET = '_網站圖片';
+const PHOTO_PREFIX = '上傳:';
+const PHOTO_CHUNK = 45000;
+const PHOTO_MAX_LENGTH = 600000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /* ---------- 手動執行 ---------- */
 
 function setup() {
@@ -47,6 +68,12 @@ function setup() {
       }
     });
   }
+  Object.keys(LISTS).forEach(function (name) {
+    const list = LISTS[name];
+    if (table.spreadsheet.getSheetByName(list.sheet)) return;
+    const sheet = table.spreadsheet.insertSheet(list.sheet, table.spreadsheet.getSheets().length);
+    sheet.getRange(1, 1, 1 + list.first.length, 2).setValues([list.headers].concat(list.first));
+  });
   const properties = PropertiesService.getScriptProperties();
   if (!properties.getProperty('ADMIN_KEY')) properties.setProperty('ADMIN_KEY', newKey_());
   logAdminLink_();
@@ -68,9 +95,23 @@ function logAdminLink_() {
 
 /* ---------- 網站與後台呼叫 ---------- */
 
-function doGet() {
+/** 不帶參數時只回傳歌單，和舊版網站相容。?v=2 多回傳影片和圖片清單，?photo=編號 回傳一張圖片。 */
+function doGet(request) {
+  const parameter = (request && request.parameter) || {};
+  if (parameter.photo) return json_(readPhoto_(String(parameter.photo)));
   const table = openTable_();
-  return json_(table.rows
+  const songs = readSongs_(table);
+  if (parameter.v !== '2') return json_(songs);
+  const result = { songs: songs };
+  Object.keys(LISTS).forEach(function (name) {
+    const list = openList_(table.spreadsheet, name);
+    if (list) result[name] = list.items;
+  });
+  return json_(result);
+}
+
+function readSongs_(table) {
+  return table.rows
     .filter(function (row) { return FIELDS.some(function (field) { return cell_(table, row, field) !== ''; }); })
     .map(function (row) {
       const item = {};
@@ -78,7 +119,7 @@ function doGet() {
         if (table.columns[field] !== undefined) item[field] = cell_(table, row, field);
       });
       return item;
-    }));
+    });
 }
 
 function doPost(request) {
@@ -87,14 +128,14 @@ function doPost(request) {
     const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
     if (!key || body.key !== key) return json_({ ok: false, code: 'denied', error: '這個後台網址無效。' });
 
-    const actions = { list: function () {}, save: saveEvent_, remove: removeEvent_, undo: undo_ };
+    const actions = { list: function () {}, save: saveEvent_, remove: removeEvent_, undo: undo_, saveList: saveList_, upload: uploadPhoto_ };
     if (!Object.prototype.hasOwnProperty.call(actions, body.action)) throw new Error('不支援的動作。');
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
-      actions[body.action](body);
+      const result = actions[body.action](body);
       SpreadsheetApp.flush();
-      return json_(snapshot_());
+      return json_(result || snapshot_());
     } finally {
       lock.releaseLock();
     }
@@ -116,7 +157,8 @@ function openTable_() {
   const sheets = spreadsheet.getSheets();
   for (let i = 0; i < sheets.length; i += 1) {
     const sheet = sheets[i];
-    if (sheet.getName() === LOG_SHEET || /^備份 /.test(sheet.getName()) || !sheet.getLastRow()) continue;
+    const isOwn = [LOG_SHEET, PHOTO_SHEET, LISTS.covers.sheet, LISTS.photos.sheet].indexOf(sheet.getName()) >= 0;
+    if (isOwn || /^備份 /.test(sheet.getName()) || !sheet.getLastRow()) continue;
     const values = sheet.getDataRange().getValues();
     const columns = findColumns_(values[0]);
     if (['date', 'title', 'song', 'link'].every(function (field) { return columns[field] !== undefined; })) {
@@ -193,8 +235,14 @@ function hash_(value) {
 function snapshot_() {
   const table = openTable_();
   const last = lastLog_(table.spreadsheet);
+  const lists = {};
+  Object.keys(LISTS).forEach(function (name) {
+    const list = openList_(table.spreadsheet, name);
+    if (list) lists[name] = { items: list.items, rev: list.rev };
+  });
   return {
     ok: true,
+    lists: lists,
     hasVideo: table.columns.video !== undefined,
     undo: last ? last.summary : '',
     events: groupEvents_(table).map(function (event) {
@@ -318,6 +366,122 @@ function writeRows_(table, current, rows) {
   extra.reverse().forEach(function (number) { sheet.deleteRow(number); });
 }
 
+/* ---------- 影片與圖片清單 ---------- */
+
+function openList_(spreadsheet, name) {
+  const config = LISTS[name];
+  const sheet = spreadsheet.getSheetByName(config.sheet);
+  if (!sheet || !sheet.getLastRow()) return null;
+  const values = sheet.getDataRange().getValues();
+  const columns = config.headers.map(function (header) {
+    return values[0].map(function (value) { return String(value).trim(); }).indexOf(header);
+  });
+  if (columns.indexOf(-1) >= 0) return null;
+  const items = values.slice(1).map(function (row) {
+    const item = {};
+    config.fields.forEach(function (field, index) { item[field] = String(row[columns[index]]).trim(); });
+    return item;
+  }).filter(function (item) { return config.fields.some(function (field) { return item[field]; }); });
+  return { name: name, config: config, sheet: sheet, columns: columns, height: values.length - 1, items: items, rev: hash_(items) };
+}
+
+function requireList_(spreadsheet, name) {
+  if (!Object.prototype.hasOwnProperty.call(LISTS, name)) throw new Error('不支援的清單。');
+  const list = openList_(spreadsheet, name);
+  if (!list) throw new Error('找不到「' + LISTS[name].sheet + '」分頁，或第一列的標題被改過。請在 Apps Script 執行 setup。');
+  return list;
+}
+
+function saveList_(body) {
+  const spreadsheet = openTable_().spreadsheet;
+  const list = requireList_(spreadsheet, body.name);
+  if (list.rev !== body.rev) throw new Error('這份清單的資料剛剛被改過，請重新整理後再修改。');
+  if (!Array.isArray(body.items)) throw new Error('清單格式錯誤。');
+  if (body.items.length > list.config.limit) throw new Error(list.config.label + '最多 ' + list.config.limit + ' 個。');
+  const items = body.items.map(function (source) {
+    if (body.name === 'covers') {
+      const cover = { title: text_(source.title, 150, '歌名'), link: text_(source.link, 300, '連結') };
+      if (!cover.title || !cover.link) throw new Error('每支影片都要有歌名和連結。');
+      return cover;
+    }
+    const photo = { image: text_(source.image, 500, '圖片網址'), note: text_(source.note, 150, '說明') };
+    if (photo.image.indexOf(PHOTO_PREFIX) === 0) {
+      if (!findPhoto_(spreadsheet, photo.image.slice(PHOTO_PREFIX.length))) throw new Error('有一張圖片沒有上傳完成，請移除後重新加入。');
+    } else if (!/^https:\/\//.test(photo.image)) throw new Error('圖片網址要用 https:// 開頭。');
+    return photo;
+  });
+  const log = logSheet_(spreadsheet);
+  log.appendRow([new Date(), "'修改" + list.config.label, "'" + JSON.stringify(list.items), '', '']);
+  const logRow = log.getLastRow();
+  writeList_(list, items);
+  log.getRange(logRow, 4, 1, 2).setValues([["'list:" + list.name, "'" + hash_(items)]]);
+  if (logRow > LOG_LIMIT) log.deleteRows(1, logRow - LOG_LIMIT);
+  if (body.name === 'photos') removeUnusedPhotos_(spreadsheet, items);
+}
+
+function writeList_(list, items) {
+  const height = Math.max(items.length, list.height);
+  if (!height) return;
+  if (list.sheet.getMaxRows() < height + 1) list.sheet.insertRowsAfter(list.sheet.getMaxRows(), height + 1 - list.sheet.getMaxRows());
+  list.config.fields.forEach(function (field, index) {
+    const values = [];
+    for (let i = 0; i < height; i += 1) values.push([items[i] && items[i][field] ? "'" + items[i][field] : '']);
+    list.sheet.getRange(2, list.columns[index] + 1, height, 1).setValues(values);
+  });
+}
+
+function uploadPhoto_(body) {
+  const type = String(body.type);
+  const data = String(body.data || '');
+  if (!/^image\/(jpeg|png|webp)$/.test(type) || !/^[A-Za-z0-9+\/]+=*$/.test(data)) throw new Error('只能上傳圖片。');
+  if (data.length > PHOTO_MAX_LENGTH) throw new Error('圖片太大了。');
+  const spreadsheet = openTable_().spreadsheet;
+  let sheet = spreadsheet.getSheetByName(PHOTO_SHEET);
+  if (!sheet) {
+    sheet = spreadsheet.insertSheet(PHOTO_SHEET, spreadsheet.getSheets().length);
+    sheet.hideSheet();
+  }
+  const id = newKey_().slice(0, 24);
+  const row = ["'" + id, new Date(), type];
+  // 前面的單引號讓試算表把內容當文字存，不會當成公式或數字。
+  for (let i = 0; i < data.length; i += PHOTO_CHUNK) row.push("'" + data.slice(i, i + PHOTO_CHUNK));
+  sheet.appendRow(row);
+  return { ok: true, image: PHOTO_PREFIX + id };
+}
+
+/** 回傳圖片所在的列，找不到時是 0。 */
+function findPhoto_(spreadsheet, id) {
+  const sheet = spreadsheet.getSheetByName(PHOTO_SHEET);
+  const count = sheet ? sheet.getLastRow() : 0;
+  if (!count) return 0;
+  return sheet.getRange(1, 1, count, 1).getValues().map(function (row) { return String(row[0]); }).indexOf(id) + 1;
+}
+
+/** 只提供目前放在網站上的圖片，移除後就讀不到了。 */
+function readPhoto_(id) {
+  const spreadsheet = openTable_().spreadsheet;
+  const list = openList_(spreadsheet, 'photos');
+  const isListed = list && list.items.some(function (item) { return item.image === PHOTO_PREFIX + id; });
+  const number = isListed ? findPhoto_(spreadsheet, id) : 0;
+  if (!number) return { ok: false, error: '找不到圖片。' };
+  const sheet = spreadsheet.getSheetByName(PHOTO_SHEET);
+  const row = sheet.getRange(number, 1, 1, sheet.getLastColumn()).getValues()[0];
+  return { ok: true, type: row[2], data: row.slice(3).join('') };
+}
+
+/** 刪掉沒在使用、也不在復原紀錄裡的圖片。一天內上傳的先留著，可能還沒儲存。 */
+function removeUnusedPhotos_(spreadsheet, items) {
+  const sheet = spreadsheet.getSheetByName(PHOTO_SHEET);
+  const count = sheet ? sheet.getLastRow() : 0;
+  if (!count) return;
+  const log = logSheet_(spreadsheet);
+  const used = JSON.stringify(items) + log.getRange(1, 3, log.getLastRow(), 1).getValues().join('');
+  const rows = sheet.getRange(1, 1, count, 2).getValues();
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (used.indexOf(String(rows[i][0])) < 0 && Date.now() - new Date(rows[i][1]).getTime() > DAY_MS) sheet.deleteRow(i + 1);
+  }
+}
+
 /* ---------- 復原 ---------- */
 
 function pack_(row) {
@@ -350,6 +514,13 @@ function undo_() {
   const last = lastLog_(table.spreadsheet);
   if (!last) throw new Error('沒有可以復原的修改。');
   if (!last.afterId) throw new Error('上一次修改沒有完整寫入，請用試算表的版本記錄還原。');
+  if (String(last.afterId).indexOf('list:') === 0) {
+    const list = requireList_(table.spreadsheet, last.afterId.slice(5));
+    if (list.rev !== last.afterRev) throw new Error('這份清單的資料剛剛被改過，沒辦法直接復原。請用試算表的版本記錄還原。');
+    writeList_(list, JSON.parse(last.before));
+    last.sheet.deleteRow(last.number);
+    return;
+  }
   const current = last.afterId === 'none' ? null : findCurrent_(groupEvents_(table), last.afterId, last.afterRev);
   const rows = JSON.parse(last.before).map(unpack_);
   if (!current && rows.length) {

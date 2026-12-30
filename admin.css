@@ -63,3 +63,19 @@ dialog div { display: flex; justify-content: flex-end; gap: 0.8rem; margin-top: 
 .help dl { margin: 0.4rem 0 0.6rem; }
 .help dt { margin-top: 1rem; font-weight: 500; }
 .help dd { margin: 0.2rem 0 0; max-width: 46rem; color: var(--subtle); }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.2rem; }
+.tabs button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); color: var(--accent); }
+.undo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin: 0 0 1.2rem; padding: 0.7rem 0.7rem 0.7rem 1.2rem; }
+.undo p { margin: 0; }
+.list-form { padding: 1.5rem; border-radius: 28px; background: var(--panel); }
+.list-form > p { max-width: 46rem; margin: 0.4rem 0 1rem; color: var(--subtle); }
+.list-form .songs { margin-top: 1rem; }
+.list-form .song-tools::before { content: "第 " counter(song) " 個"; }
+.photo { grid-template-columns: 12rem minmax(0, 1fr); align-items: center; }
+.photo img { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: var(--soft); object-fit: cover; }
+.file { max-width: 30rem; }
+.file input { height: auto; padding: 0.6rem 0.9rem; }
+@media (max-width: 760px) {
+  .list-form { padding: 1rem; }
+  .photo { grid-template-columns: 6.5rem minmax(0, 1fr); }
+}
