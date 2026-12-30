@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://img.youtube.com" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="style.css?v=mobile-search-field-border-2" />
+  <link rel="stylesheet" href="style.css?v=remove-preview-images-1" />
 </head>
 <body>
   <header class="site-header">
@@ -49,7 +49,7 @@
       <section id="globalSongResults" class="global-song-results" hidden aria-label="全站歌曲搜尋結果">
         <h2 id="globalSongHeading" class="global-song-heading"></h2>
         <div class="song-table-shell overflow-x-auto rounded-[24px]">
-          <table class="song-table mx-auto min-w-full bg-white text-lg">
+          <table class="song-table mx-auto min-w-full text-lg">
             <thead>
               <tr>
                 <th class="px-4 py-4 text-center text-xl">歌曲</th>
@@ -69,16 +69,13 @@
       </button>
       <h1 id="subtitle" class="event-title"></h1>
       <div id="eventDetails" class="event-details" hidden></div>
-      <section id="eventGallery" class="event-gallery" aria-label="活動照片" hidden>
-        <div id="eventGalleryTrack" class="event-gallery-track"></div>
-      </section>
       <label class="sr-only" for="songSearch">搜尋歌曲</label>
       <input id="songSearch" class="song-search" type="search" placeholder="搜尋歌曲或歌手" autocomplete="off" />
       <p id="songCount" class="status-copy" aria-live="polite"></p>
       <div id="songEmpty" class="empty-state" hidden></div>
 
       <div class="song-table-shell overflow-x-auto rounded-[24px]">
-        <table class="song-table mx-auto min-w-full bg-white text-lg">
+        <table class="song-table mx-auto min-w-full text-lg">
           <thead>
             <tr>
               <th class="px-4 py-4 text-center text-xl">歌曲</th>
@@ -100,6 +97,6 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13/dist/gsap.min.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=remove-preview-images-1"></script>
 </body>
 </html>
