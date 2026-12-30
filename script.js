@@ -20,6 +20,13 @@ const eventDetailsEl = document.getElementById("eventDetails");
 const songSearchEl = document.getElementById("songSearch");
 const songCountEl = document.getElementById("songCount");
 const songEmptyEl = document.getElementById("songEmpty");
+const homeIntroEl = document.getElementById("homeIntro");
+const bandStatsEl = document.getElementById("bandStats");
+const liveCardEl = document.getElementById("live");
+const liveScreenEl = document.getElementById("liveScreen");
+const livePosterEl = document.getElementById("livePoster");
+const liveTitleEl = document.getElementById("liveTitle");
+const searchSectionEl = document.querySelector(".search-section");
 const themeToggleEl = document.getElementById("themeToggle");
 const themeIconEl = document.getElementById("themeIcon");
 
@@ -46,6 +53,45 @@ applyTheme(savedTheme || (window.matchMedia("(prefers-color-scheme: dark)").matc
 themeToggleEl.addEventListener("click", () => {
   applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark", true);
 });
+
+// The band introduction belongs to the list view only. Hide it at once for links to a single event.
+function setEventView(isEvent) {
+  document.body.classList.toggle("is-event-view", isEvent);
+  if (isEvent) resetLivePlayer();
+}
+
+const featuredVideo = { id: livePosterEl.dataset.videoId, title: liveTitleEl.textContent };
+
+function playLiveVideo(id, title) {
+  const frame = document.createElement("iframe");
+  frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0`;
+  frame.title = `忘憂 演出影片：${title}`;
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  frame.allowFullscreen = true;
+  liveScreenEl.replaceChildren(frame);
+  liveTitleEl.textContent = title;
+  frame.focus({ preventScroll: true });
+}
+
+function resetLivePlayer() {
+  if (liveScreenEl.contains(livePosterEl)) return;
+  liveScreenEl.replaceChildren(livePosterEl);
+  liveTitleEl.textContent = featuredVideo.title;
+}
+
+homeIntroEl.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-video-id]");
+  // Keep normal link behaviour for new-tab clicks, and when opened as a local file, where YouTube refuses to embed.
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || !window.location.protocol.startsWith("http")) return;
+  event.preventDefault();
+  playLiveVideo(link.dataset.videoId, link === livePosterEl ? featuredVideo.title : link.textContent.trim());
+  if (link !== livePosterEl) {
+    liveCardEl.scrollIntoView({ behavior: reducedMotionQuery.matches ? "instant" : "smooth", block: "center" });
+  }
+});
+
+setEventView(new URLSearchParams(window.location.search).has("event"));
 
 let allData = [];
 let eventMap = new Map();
@@ -156,6 +202,7 @@ async function loadData() {
     loadingEl.hidden = true;
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
+    renderBandStats();
     renderEvents();
     if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();
@@ -166,6 +213,7 @@ async function loadData() {
       ? "資料載入時間過長，請稍後重試。"
       : "資料載入失敗，請確認網路連線後重試。";
     loadingMessageEl.hidden = false;
+    setEventView(false);
     stopLoadingAnimation();
     retryButton.hidden = false;
   } finally {
@@ -266,17 +314,35 @@ function renderEvents() {
   }
 
   const fragment = document.createDocumentFragment();
-  events.forEach((event) => {
-    const { title, songs, rawDate } = event;
+  events.forEach((event, index) => {
+    const { title, songs } = event;
+    // The newest event gets the wide card, but only in the default order and outside a search.
+    const isLatest = index === 0 && !search && eventSortEl.value === "date-desc" && Boolean(event.date);
     const card = document.createElement("button");
     card.type = "button";
-    card.className = "event-card";
-    card.innerHTML = `<span class="event-card-body"><span class="event-card-date">${escapeHtml(formatDate(rawDate))}</span><span class="event-card-title">${escapeHtml(title)}</span><span class="event-card-meta"><span>${songs.length} 首歌曲</span><span class="event-card-arrow" aria-hidden="true">↗</span></span></span>`;
+    card.className = isLatest ? "event-card is-latest" : "event-card";
+    const label = isLatest ? `<span class="event-card-label">${event.date > new Date() ? "即將演出" : "最近一場"}</span>` : "";
+    const songNames = isLatest
+      ? `<span class="event-card-songs">${escapeHtml(songs.map((song) => splitSongTitle(song.song || "")[0]).join("、"))}</span>`
+      : "";
+    card.innerHTML = `${renderCardDate(event)}<span class="event-card-body">${label}<span class="event-card-title">${escapeHtml(title)}</span>${songNames}<span class="event-card-meta">${songs.length} 首歌曲</span></span>`;
     card.addEventListener("click", () => showSongsForEvent(event, true));
     fragment.appendChild(card);
   });
   eventListEl.appendChild(fragment);
   animateEventCards();
+}
+
+function renderCardDate({ date, rawDate }) {
+  if (!date) return `<span class="event-card-date"><span class="event-card-year">${escapeHtml(formatDate(rawDate))}</span></span>`;
+  return `<span class="event-card-date"><span class="sr-only">${escapeHtml(formatDate(rawDate))}</span><span class="event-card-day" aria-hidden="true">${date.getMonth() + 1}.${date.getDate()}</span><span class="event-card-year" aria-hidden="true">${date.getFullYear()}</span></span>`;
+}
+
+function renderBandStats() {
+  const years = Array.from(eventMap.values(), ({ date }) => date?.getFullYear()).filter(Boolean);
+  const songNames = new Set(allData.filter((song) => song?.song).map((song) => normalizeSearch(splitSongTitle(song.song)[0])));
+  if (!years.length || !songNames.size) return;
+  bandStatsEl.textContent = `${Math.min(...years)} 年至今，${eventMap.size} 場演出，${songNames.size} 首歌。`;
 }
 
 function getMatchingSongs(search) {
@@ -341,13 +407,15 @@ function getEventFromUrl() {
 function openEventFromUrl() {
   const event = getEventFromUrl();
   if (event) showSongsForEvent(event, false);
+  else setEventView(false);
 }
 
 function showSongsForEvent(event, updateUrl = true) {
   if (!isEventOpen) eventListScrollY = window.scrollY;
   isEventOpen = true;
+  setEventView(true);
   currentSongs = event.songs;
-  subtitleEl.textContent = `🎼 ${event.title}`;
+  subtitleEl.textContent = event.title;
   songSearchEl.value = "";
   renderEventDetails(event);
   renderSongs();
@@ -358,6 +426,7 @@ function showSongsForEvent(event, updateUrl = true) {
 
 function showEventList() {
   isEventOpen = false;
+  setEventView(false);
   subtitleEl.textContent = defaultSubtitle;
   switchPage(songPage, eventPage);
   window.scrollTo({ top: eventListScrollY, behavior: "instant" });
@@ -433,8 +502,9 @@ eventSearchEl.addEventListener("input", () => {
   renderEvents();
   // The search bar stays visible on the event page, so a new query there returns to the results.
   if (!isEventOpen || !eventSearchEl.value.trim()) return;
-  eventListScrollY = 0;
   showEventList();
+  // The introduction sits above the search bar, so bring the results into view.
+  searchSectionEl.scrollIntoView({ behavior: "instant", block: "start" });
   clearEventUrl();
 });
 eventSortEl.addEventListener("change", renderEvents);

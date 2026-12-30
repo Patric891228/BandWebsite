@@ -4,19 +4,76 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light" />
-  <title>樂團歌單</title>
+  <title>忘憂 ウレイワス</title>
+  <meta name="description" content="聽我們的音樂，忘掉憂鬱吧。忘憂 ウレイワス 是翻唱動畫歌曲與日文搖滾的樂團。" />
   <link rel="preconnect" href="https://script.google.com" />
   <link rel="preconnect" href="https://img.youtube.com" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-  <link rel="stylesheet" href="style.css?v=local-styles-1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" />
+  <link rel="stylesheet" href="style.css?v=sunny-home-1" />
 </head>
 <body>
   <header class="site-header">
-    <a class="brand-mark" href="./" aria-label="樂團演出歌單首頁"><span class="brand-icon">♫</span><span>樂團歌單</span></a>
+    <a class="brand-mark" href="./">忘憂 <span lang="ja">ウレイワス</span></a>
+    <nav class="site-nav" aria-label="主選單">
+      <a href="#live">現場影片</a>
+      <a href="#shows">歷次演出</a>
+      <a href="#contact">邀演</a>
+    </nav>
     <button id="themeToggle" class="theme-toggle" type="button" aria-label="切換至深色模式" aria-pressed="false" title="切換至深色模式"><span id="themeIcon" aria-hidden="true">☾</span></button>
   </header>
 
-  <main class="site-main">
+  <div id="homeIntro">
+    <section class="hero">
+      <svg class="hero-sun" aria-hidden="true" viewBox="0 0 420 420"><circle class="hero-sun-glow" cx="210" cy="210" r="210" /><circle class="hero-sun-core" cx="210" cy="210" r="140" /></svg>
+      <svg class="hero-clouds" aria-hidden="true" viewBox="0 0 1280 240" preserveAspectRatio="xMidYMax slice"><circle cx="70" cy="180" r="110" /><circle cx="250" cy="150" r="125" /><circle cx="420" cy="205" r="95" /><circle cx="560" cy="250" r="80" /><circle cx="720" cy="250" r="80" /><circle cx="890" cy="215" r="90" /><circle cx="1060" cy="160" r="130" /><circle cx="1230" cy="190" r="110" /><rect y="205" width="1280" height="40" /></svg>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <h1 class="hero-title" aria-label="忘憂"><span aria-hidden="true">忘</span><span class="hero-title-lifted" aria-hidden="true">憂<svg class="hero-balloon" viewBox="0 0 140 224"><path class="balloon-string" d="M70 146C62 176 80 196 68 222" /><path class="balloon-body" d="M70 6c42 0 68 31 68 68 0 39-37 68-68 68S2 113 2 74C2 37 28 6 70 6z" /><path class="balloon-body" d="M59 156l11-15 11 15z" /><path class="balloon-shine" d="M30 54c5-15 16-23 29-26" /></svg></span></h1>
+          <p class="hero-tagline">聽我們的音樂，忘掉憂鬱吧。</p>
+          <p class="hero-about">我們是翻唱動畫歌曲與日文搖滾的樂團。<br /><span id="bandStats">2024 年至今，持續演出中。</span></p>
+        </div>
+        <div id="live" class="live-card">
+          <div id="liveScreen" class="live-screen">
+            <a id="livePoster" class="live-poster" href="https://www.youtube.com/watch?v=y5HoW51dC68" target="_blank" rel="noopener noreferrer" data-video-id="y5HoW51dC68" aria-label="播放現場影片：天使にふれたよ"><img src="https://img.youtube.com/vi/y5HoW51dC68/maxresdefault.jpg" width="1280" height="720" alt="忘憂在 Live House 舞台上演出，藍色燈光下台前站滿觀眾" /><span class="live-play"><svg aria-hidden="true" viewBox="0 0 72 72"><path d="M29 22l24 14-24 14z" /></svg></span></a>
+          </div>
+          <p class="live-caption"><span>我們的演出</span><span id="liveTitle" lang="ja">天使にふれたよ</span></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="home-picks">
+      <section class="pick pick-featured" aria-labelledby="featuredTitle">
+        <p class="pick-label">精選演出・2026.3.14</p>
+        <h2 id="featuredTitle">一輩子的少女樂團</h2>
+        <p>整場七首，全部獻給<span class="keep" lang="ja">放課後ティータイム</span>。</p>
+        <ul class="video-chips">
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=RuigmipEvhM" target="_blank" rel="noopener noreferrer" data-video-id="RuigmipEvhM"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>Cagayake!GIRLS</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=mOjaWds42t4" target="_blank" rel="noopener noreferrer" data-video-id="mOjaWds42t4"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>ぴゅあぴゅあはーと</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=dqWCm2EjtfM" target="_blank" rel="noopener noreferrer" data-video-id="dqWCm2EjtfM"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>Don't say "lazy"</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=-nTWX341zhc" target="_blank" rel="noopener noreferrer" data-video-id="-nTWX341zhc"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>NO, Thank You!</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=EmM2mGA__0Y" target="_blank" rel="noopener noreferrer" data-video-id="EmM2mGA__0Y"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>U&amp;I</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=fbTZL_iYMRs" target="_blank" rel="noopener noreferrer" data-video-id="fbTZL_iYMRs"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>ふわふわ時間</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=y5HoW51dC68" target="_blank" rel="noopener noreferrer" data-video-id="y5HoW51dC68"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>天使にふれたよ</a></li>
+        </ul>
+      </section>
+      <section class="pick pick-covers" aria-labelledby="coversTitle">
+        <p class="pick-label">翻唱影片</p>
+        <h2 id="coversTitle">更多忘憂的版本</h2>
+        <ul class="video-chips">
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=m69KOsz-Hl4" target="_blank" rel="noopener noreferrer" data-video-id="m69KOsz-Hl4"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>花に亡霊</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=TB4X6PYYy5M" target="_blank" rel="noopener noreferrer" data-video-id="TB4X6PYYy5M"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>思想犯</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=vR2Jm1TQBfU" target="_blank" rel="noopener noreferrer" data-video-id="vR2Jm1TQBfU"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>世界は恋に落ちている</a></li>
+          <li><a class="video-chip" lang="ja" href="https://www.youtube.com/watch?v=wU0r9hDDcH8" target="_blank" rel="noopener noreferrer" data-video-id="wU0r9hDDcH8"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M4 2l12 7-12 7z" /></svg>君の知らない物語</a></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
+  <main class="site-main" id="shows">
+    <h2 class="shows-heading">歷次演出</h2>
     <section class="search-section" aria-label="演出搜尋">
       <div class="search-toolbar">
         <div class="hero-search-icon" aria-hidden="true">⌕</div>
@@ -53,7 +110,7 @@
               <tr>
                 <th class="px-4 py-4 text-center text-xl">歌曲</th>
                 <th class="px-4 py-4 text-center text-xl">演出場次</th>
-                <th class="px-4 py-4 text-center text-xl sm:text-left">YouTube</th>
+                <th class="px-4 py-4 text-center text-xl sm:text-left">原曲／參考</th>
               </tr>
             </thead>
             <tbody id="globalSongList" class="divide-y divide-gray-200"></tbody>
@@ -78,7 +135,7 @@
           <thead>
             <tr>
               <th class="px-4 py-4 text-center text-xl">歌曲</th>
-              <th class="px-4 py-4 text-center text-xl sm:text-left">YouTube</th>
+              <th class="px-4 py-4 text-center text-xl sm:text-left">原曲／參考</th>
             </tr>
           </thead>
           <tbody id="songList" class="fade-in-up-delayed divide-y divide-gray-200">
@@ -95,7 +152,19 @@
     <button id="retryButton" class="back-button retry-button" type="button" hidden>重新載入</button>
   </main>
 
+  <footer id="contact" class="contact">
+    <div class="contact-copy">
+      <h2>找忘憂來演出</h2>
+      <p>活動、社團、Live House 演出，歡迎來信聊聊。</p>
+    </div>
+    <div class="contact-links">
+      <a class="contact-button" href="mailto:nepenthe0408@gmail.com">來信邀演</a>
+      <a href="mailto:nepenthe0408@gmail.com">nepenthe0408@gmail.com</a>
+      <a href="https://www.instagram.com/ureiwasu_band/" target="_blank" rel="noopener noreferrer">Instagram @ureiwasu_band</a>
+    </div>
+  </footer>
+
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.13/dist/gsap.min.js"></script>
-  <script src="script.js?v=local-styles-1"></script>
+  <script src="script.js?v=sunny-home-1"></script>
 </body>
 </html>
