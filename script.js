@@ -151,8 +151,8 @@ async function loadData() {
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error("資料格式錯誤");
 
-    allData = data;
-    eventMap = buildEventMap(data);
+    allData = data.filter(Boolean).map(normalizeRow);
+    eventMap = buildEventMap(allData);
     loadingEl.hidden = true;
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
@@ -171,6 +171,12 @@ async function loadData() {
   } finally {
     window.clearTimeout(timeoutId);
   }
+}
+
+// Spreadsheets send all-digit names such as "1874" as numbers, so convert text fields up front.
+function normalizeRow(row) {
+  const toText = (value) => String(value ?? "").trim();
+  return { ...row, title: toText(row.title), song: toText(row.song), artist: toText(row.artist) };
 }
 
 // Events are identified by title and date, so yearly events that share a name stay separate.
@@ -380,7 +386,8 @@ function renderSongs() {
   const fragment = document.createDocumentFragment();
   songs.forEach((song) => {
     const row = document.createElement("tr");
-    const [mainTitle, artist] = splitSongTitle(song.song || "");
+    const [mainTitle, inlineArtist] = splitSongTitle(song.song || "");
+    const artist = song.artist || inlineArtist;
     row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(mainTitle)}</div>${artist ? `<div class="song-artist">${escapeHtml(artist)}</div>` : ""}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, mainTitle)}</td>`;
     fragment.appendChild(row);
   });

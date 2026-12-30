@@ -15,6 +15,6 @@
 ## 使用技術
 
 - HTML、CSS、原生 JavaScript
-- Tailwind CSS CDN
+- Tailwind CSS 的重置樣式與少量工具類別（已放在 `style.css`，不需外部載入）
 - GSAP 動畫
 - Google Apps Script 資料來源
