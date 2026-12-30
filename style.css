@@ -345,51 +345,6 @@ body {
   text-align: center;
 }
 
-.event-gallery {
-  display: flex;
-  width: 100%;
-  margin: 0 auto 1.5rem;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  scroll-behavior: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-}
-
-.event-gallery::-webkit-scrollbar { display: none; }
-
-.event-gallery-track {
-  display: flex;
-  width: max-content;
-  gap: 0.8rem;
-  padding-right: 0.8rem;
-}
-
-.event-gallery-group {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 0.8rem;
-  scroll-snap-align: start;
-}
-
-.event-gallery-item {
-  width: clamp(250px, 34vw, 420px);
-  height: clamp(190px, 30vw, 340px);
-  flex: 0 0 auto;
-  overflow: hidden;
-  border-radius: 1rem;
-  background: var(--accent-soft);
-  scroll-snap-align: start;
-}
-
-.event-gallery-item img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .status-copy {
   margin: 0.75rem 0 1rem;
   font-size: 0.95rem;
@@ -452,7 +407,7 @@ body {
   border: 0;
 }
 
-/* GetYourGuide-inspired desktop homepage layout; photo areas are intentional placeholders. */
+/* GetYourGuide-inspired desktop homepage layout. */
 :root {
   --page-bg: #f5f3f5;
   --surface: #f5f3f5;
@@ -658,30 +613,6 @@ body {
 .event-card:hover,
 .event-card:focus-visible { transform: translateY(-3px); box-shadow: var(--card-shadow-hover); }
 
-.event-card-image {
-  position: relative;
-  display: grid;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  flex: 0 0 auto;
-  place-items: center;
-  overflow: hidden;
-  background: linear-gradient(135deg, #274690 0%, #576ca8 40%, #576ca8 100%);
-}
-
-.event-card-image::before,
-.event-card-image::after {
-  position: absolute;
-  width: 9rem;
-  height: 9rem;
-  border: 1px solid rgba(245, 243, 245, 0.18);
-  border-radius: 50%;
-  content: "";
-}
-
-.event-card-image::before { transform: scaleX(1.7) rotate(24deg); }
-.event-card-image::after { transform: scaleX(1.2) rotate(-24deg); }
-
 .event-card-body { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 0.65rem; padding: 1rem 1.1rem 0.9rem; }
 .event-card-date { color: var(--text-subtle); font-size: 0.83rem; }
 .event-card-title { display: -webkit-box; min-height: 2.7em; margin: 0; overflow: hidden; color: var(--text-main); font-size: 1.08rem; font-weight: 750; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -761,9 +692,4 @@ body[data-theme="dark"] .song-table {
   .event-card-meta { font-size: 0.75rem; }
   .event-card-date { font-size: 0.75rem; }
   .event-card-badge { top: 0.5rem; left: 0.5rem; font-size: 0.56rem; }
-  .event-gallery { margin-bottom: 1.1rem; }
-  .event-gallery-track,
-  .event-gallery-group { gap: 0.6rem; }
-  .event-gallery-track { padding-right: 0.6rem; }
-  .event-gallery-item { width: 78vw; height: 58vw; max-height: 320px; border-radius: 0.8rem; }
 }
