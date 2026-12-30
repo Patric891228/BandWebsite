@@ -556,7 +556,7 @@ body {
   font: inherit;
 }
 
-.hero-search-field input::placeholder { color: #777b7e; }
+.hero-search-field input::placeholder { color: var(--text-subtle); opacity: 1; }
 .hero-search-divider { height: 2.8rem; background: var(--panel-border); }
 
 .sort-control {

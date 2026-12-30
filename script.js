@@ -49,6 +49,8 @@ themeToggleEl.addEventListener("click", () => {
 
 let allData = [];
 let eventMap = new Map();
+// Tracked separately from the "hidden" class, which only changes once the page transition ends.
+let isEventOpen = false;
 let eventListScrollY = 0;
 let currentSongs = [];
 let requestController = null;
@@ -239,24 +241,21 @@ function renderEvents() {
   const search = normalizeSearch(query);
   const matchingSongs = search ? getMatchingSongs(search) : [];
   const hasSongMatches = matchingSongs.length > 0;
-  globalSongResultsEl.hidden = !hasSongMatches;
-  eventListEl.hidden = hasSongMatches;
-  eventCountEl.hidden = hasSongMatches;
+  const events = getEvents();
+  const hasEvents = events.length > 0;
 
+  globalSongResultsEl.hidden = !hasSongMatches;
   if (hasSongMatches) {
-    eventEmptyEl.hidden = true;
     globalSongHeadingEl.textContent = `找到 ${matchingSongs.length} 首不重複歌曲`;
     renderGlobalSongResults(matchingSongs);
-    return;
   }
 
-  const events = getEvents();
-  const isSearching = Boolean(search);
-  eventListEl.hidden = isSearching && events.length === 0;
-  eventCountEl.textContent = `${events.length} 場演出`;
-  eventEmptyEl.hidden = events.length > 0;
-  if (!events.length) {
-    showEventEmpty(isSearching ? "找不到符合的演出、歌曲或歌手。" : "目前沒有演出資料。");
+  eventListEl.hidden = !hasEvents;
+  eventCountEl.hidden = !hasEvents && hasSongMatches;
+  eventCountEl.textContent = search ? `找到 ${events.length} 場演出` : `${events.length} 場演出`;
+  eventEmptyEl.hidden = hasEvents || hasSongMatches;
+  if (!hasEvents) {
+    if (!hasSongMatches) showEventEmpty(search ? "找不到符合的演出、歌曲或歌手。" : "目前沒有演出資料。");
     return;
   }
 
@@ -339,7 +338,8 @@ function openEventFromUrl() {
 }
 
 function showSongsForEvent(event, updateUrl = true) {
-  if (songPage.classList.contains("hidden")) eventListScrollY = window.scrollY;
+  if (!isEventOpen) eventListScrollY = window.scrollY;
+  isEventOpen = true;
   currentSongs = event.songs;
   subtitleEl.textContent = `🎼 ${event.title}`;
   songSearchEl.value = "";
@@ -351,6 +351,7 @@ function showSongsForEvent(event, updateUrl = true) {
 }
 
 function showEventList() {
+  isEventOpen = false;
   subtitleEl.textContent = defaultSubtitle;
   switchPage(songPage, eventPage);
   window.scrollTo({ top: eventListScrollY, behavior: "instant" });
@@ -421,14 +422,21 @@ backButton.addEventListener("click", () => {
   clearEventUrl();
 });
 
-eventSearchEl.addEventListener("input", renderEvents);
+eventSearchEl.addEventListener("input", () => {
+  renderEvents();
+  // The search bar stays visible on the event page, so a new query there returns to the results.
+  if (!isEventOpen || !eventSearchEl.value.trim()) return;
+  eventListScrollY = 0;
+  showEventList();
+  clearEventUrl();
+});
 eventSortEl.addEventListener("change", renderEvents);
 songSearchEl.addEventListener("input", renderSongs);
 retryButton.addEventListener("click", loadData);
 window.addEventListener("popstate", () => {
   const event = getEventFromUrl();
   if (event) showSongsForEvent(event, false);
-  else if (!songPage.classList.contains("hidden")) showEventList();
+  else if (isEventOpen) showEventList();
 });
 songListEl.addEventListener("error", (event) => {
   if (event.target.matches(".thumbnail-image")) {
