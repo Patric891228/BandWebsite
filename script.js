@@ -26,7 +26,7 @@ const themeIconEl = document.getElementById("themeIcon");
 const defaultSubtitle = "";
 const dataUrl = "https://script.google.com/macros/s/AKfycbwkV_d1-Jl0dLzQLX5URCgxXecjHNHTxAR0KtcbuCD8piiOqCXDrZIm-6FeegTivinD/exec";
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-const queryParams = new URLSearchParams(window.location.search);
+const LOAD_TIMEOUT_MS = 20000;
 
 function applyTheme(theme, persist = false) {
   const isDark = theme === "dark";
@@ -48,8 +48,8 @@ themeToggleEl.addEventListener("click", () => {
 });
 
 let allData = [];
-let eventSongMap = new Map();
-let currentEventTitle = "";
+let eventMap = new Map();
+let eventListScrollY = 0;
 let currentSongs = [];
 let requestController = null;
 let loadingFrame = 0;
@@ -122,11 +122,20 @@ function stopLoadingAnimation() {
   repeaterCanvasContext.clearRect(0, 0, loadingCanvas.width, loadingCanvas.height);
 }
 
+// The page manages scroll itself because both views share one document.
+if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+
 loadData();
 
 async function loadData() {
   if (requestController) requestController.abort();
-  requestController = new AbortController();
+  const controller = new AbortController();
+  requestController = controller;
+  let timedOut = false;
+  const timeoutId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, LOAD_TIMEOUT_MS);
   loadingEl.hidden = false;
   loadingMessageEl.hidden = true;
   loadingMessageEl.textContent = "";
@@ -135,42 +144,82 @@ async function loadData() {
   eventEmptyEl.hidden = true;
 
   try {
-    const response = await fetch(dataUrl, { signal: requestController.signal });
+    const response = await fetch(dataUrl, { signal: controller.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error("資料格式錯誤");
 
     allData = data;
-    eventSongMap = buildEventSongMap(data);
+    eventMap = buildEventMap(data);
     loadingEl.hidden = true;
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
     renderEvents();
-    if (eventSongMap.size === 0) showEventEmpty("目前沒有演出資料。");
+    if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();
   } catch (error) {
-    if (error.name === "AbortError") return;
+    if (error.name === "AbortError" && !timedOut) return;
     loadingEl.hidden = false;
-    loadingMessageEl.textContent = "資料載入失敗，請確認網路連線後重試。";
+    loadingMessageEl.textContent = timedOut
+      ? "資料載入時間過長，請稍後重試。"
+      : "資料載入失敗，請確認網路連線後重試。";
     loadingMessageEl.hidden = false;
     stopLoadingAnimation();
     retryButton.hidden = false;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
 
-function buildEventSongMap(data) {
-  const map = new Map();
+// Events are identified by title and date, so yearly events that share a name stay separate.
+// Rows without a date belong to the nearest dated row above them with the same title,
+// or to the first dated one if none came before.
+function buildEventMap(data) {
+  const rowsByTitle = new Map();
   data.forEach((item) => {
     if (!item?.title) return;
-    if (!map.has(item.title)) map.set(item.title, []);
-    map.get(item.title).push(item);
+    if (!rowsByTitle.has(item.title)) rowsByTitle.set(item.title, []);
+    rowsByTitle.get(item.title).push(item);
+  });
+
+  const map = new Map();
+  rowsByTitle.forEach((rows, title) => {
+    let dateKey = getDateKey(rows.find((row) => getDateKey(row.date))?.date);
+    rows.forEach((row) => {
+      dateKey = getDateKey(row.date) || dateKey;
+      const key = JSON.stringify([title, dateKey]);
+      if (!map.has(key)) map.set(key, { key, title, dateKey, date: null, rawDate: "", songs: [] });
+      const event = map.get(key);
+      if (!event.rawDate && row.date) {
+        event.rawDate = row.date;
+        event.date = parseDate(row.date);
+      }
+      event.songs.push(row);
+    });
   });
   return map;
 }
 
+function getDateKey(value) {
+  if (!value) return "";
+  const date = parseDate(value);
+  if (!date) return String(value).trim();
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// Links shared before dates were added to the URL only carry a title; use the latest event then.
+function findEvent(title, dateKey) {
+  if (!title) return null;
+  const matches = Array.from(eventMap.values()).filter((event) => String(event.title) === title);
+  return matches.find((event) => event.dateKey === dateKey)
+    || matches.sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity))[0]
+    || null;
+}
+
 function getEvents() {
   const search = normalizeSearch(eventSearchEl.value);
-  const events = Array.from(eventSongMap, ([title, songs]) => ({ title, songs, date: parseDate(songs[0]?.date) }));
+  const events = Array.from(eventMap.values());
   const filtered = events.filter(({ title }) => !search || normalizeSearch(title).includes(search));
   const sort = eventSortEl.value;
 
@@ -212,12 +261,13 @@ function renderEvents() {
   }
 
   const fragment = document.createDocumentFragment();
-  events.forEach(({ title, songs }) => {
+  events.forEach((event) => {
+    const { title, songs, rawDate } = event;
     const card = document.createElement("button");
     card.type = "button";
     card.className = "event-card";
-    card.innerHTML = `<span class="event-card-body"><span class="event-card-date">${escapeHtml(formatDate(songs[0]?.date))}</span><span class="event-card-title">${escapeHtml(title)}</span><span class="event-card-meta"><span>${songs.length} 首歌曲</span><span class="event-card-arrow" aria-hidden="true">↗</span></span></span>`;
-    card.addEventListener("click", () => showSongsForEvent(title, true));
+    card.innerHTML = `<span class="event-card-body"><span class="event-card-date">${escapeHtml(formatDate(rawDate))}</span><span class="event-card-title">${escapeHtml(title)}</span><span class="event-card-meta"><span>${songs.length} 首歌曲</span><span class="event-card-arrow" aria-hidden="true">↗</span></span></span>`;
+    card.addEventListener("click", () => showSongsForEvent(event, true));
     fragment.appendChild(card);
   });
   eventListEl.appendChild(fragment);
@@ -226,18 +276,24 @@ function renderEvents() {
 
 function getMatchingSongs(search) {
   const uniqueSongs = new Map();
-  allData.forEach((song) => {
+  const titleCounts = new Map();
+  eventMap.forEach(({ title }) => titleCounts.set(title, (titleCounts.get(title) || 0) + 1));
+  const entries = Array.from(eventMap.values()).flatMap((event) => event.songs.map((song) => ({ song, event })));
+  allData.forEach((song) => { if (song && !song.title) entries.push({ song, event: null }); });
+
+  entries.forEach(({ song, event }) => {
     const [title, inlineArtist] = splitSongTitle(song.song || "");
     const artist = song.artist || inlineArtist;
-    const eventTitle = song.title || "未命名演出";
     const fields = [title, artist, song.song || ""].map(normalizeSearch);
     if (!fields.some((field) => field.includes(search))) return;
 
     const key = `${normalizeSearch(title)}::${normalizeSearch(artist)}`;
     if (!uniqueSongs.has(key)) {
-      uniqueSongs.set(key, { title, artist, link: song.link || "", eventTitles: new Set() });
+      uniqueSongs.set(key, { title, artist, link: song.link || "", events: new Map() });
     }
-    uniqueSongs.get(key).eventTitles.add(eventTitle);
+    const label = !event ? "未命名演出"
+      : titleCounts.get(event.title) > 1 ? `${event.title}（${formatDate(event.rawDate)}）` : event.title;
+    uniqueSongs.get(key).events.set(event?.key || "", label);
     if (!uniqueSongs.get(key).link && song.link) uniqueSongs.get(key).link = song.link;
   });
   return Array.from(uniqueSongs.values());
@@ -247,20 +303,20 @@ function renderGlobalSongResults(songs) {
   const fragment = document.createDocumentFragment();
   songs.forEach((song) => {
     const row = document.createElement("tr");
-    const eventTitles = Array.from(song.eventTitles);
-    const eventButtons = eventTitles.map((title) =>
-      `<button class="song-event-link" type="button" data-event-title="${escapeAttribute(title)}">${escapeHtml(title)}</button>`
+    const eventButtons = Array.from(song.events, ([key, label]) => key
+      ? `<button class="song-event-link" type="button" data-event-key="${escapeAttribute(key)}">${escapeHtml(label)}</button>`
+      : escapeHtml(label)
     ).join("、");
-    const ytID = extractYouTubeID(song.link);
-    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(song.title)}</div>${song.artist ? `<div class="song-artist">${escapeHtml(song.artist)}</div>` : ""}</td><td class="px-4 py-4 text-center">${eventButtons}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, ytID, song.title)}</td>`;
+    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(song.title)}</div>${song.artist ? `<div class="song-artist">${escapeHtml(song.artist)}</div>` : ""}</td><td class="px-4 py-4 text-center">${eventButtons}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, song.title)}</td>`;
     fragment.appendChild(row);
   });
   globalSongListEl.appendChild(fragment);
 }
 
 globalSongListEl.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-event-title]");
-  if (button) showSongsForEvent(button.dataset.eventTitle, true);
+  const button = event.target.closest("[data-event-key]");
+  const target = button && eventMap.get(button.dataset.eventKey);
+  if (target) showSongsForEvent(target, true);
 });
 
 function normalizeSearch(value = "") {
@@ -272,27 +328,38 @@ function showEventEmpty(message) {
   eventEmptyEl.hidden = false;
 }
 
-function openEventFromUrl() {
-  const title = queryParams.get("event");
-  if (title && eventSongMap.has(title)) showSongsForEvent(title, false);
+function getEventFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return findEvent(params.get("event"), params.get("date"));
 }
 
-function showSongsForEvent(eventTitle, updateUrl = true) {
-  const songs = eventSongMap.get(eventTitle) || [];
-  currentEventTitle = eventTitle;
-  currentSongs = songs;
-  subtitleEl.textContent = `🎼 ${eventTitle}`;
+function openEventFromUrl() {
+  const event = getEventFromUrl();
+  if (event) showSongsForEvent(event, false);
+}
+
+function showSongsForEvent(event, updateUrl = true) {
+  if (songPage.classList.contains("hidden")) eventListScrollY = window.scrollY;
+  currentSongs = event.songs;
+  subtitleEl.textContent = `🎼 ${event.title}`;
   songSearchEl.value = "";
-  renderEventDetails(songs);
+  renderEventDetails(event);
   renderSongs();
   switchPage(eventPage, songPage);
-  if (updateUrl) setEventUrl(eventTitle);
+  window.scrollTo({ top: 0, behavior: "instant" });
+  if (updateUrl) setEventUrl(event);
 }
 
-function renderEventDetails(songs) {
+function showEventList() {
+  subtitleEl.textContent = defaultSubtitle;
+  switchPage(songPage, eventPage);
+  window.scrollTo({ top: eventListScrollY, behavior: "instant" });
+}
+
+function renderEventDetails({ songs, rawDate }) {
   const event = songs[0] || {};
   const details = [
-    event.date ? `日期：${formatDate(event.date)}` : "",
+    rawDate ? `日期：${formatDate(rawDate)}` : "",
     event.venue || event.location ? `地點：${event.venue || event.location}` : "",
     event.time ? `時間：${event.time}` : "",
     `${songs.length} 首歌曲`
@@ -313,8 +380,7 @@ function renderSongs() {
   songs.forEach((song) => {
     const row = document.createElement("tr");
     const [mainTitle, artist] = splitSongTitle(song.song || "");
-    const ytID = extractYouTubeID(song.link || "");
-    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(mainTitle)}</div>${artist ? `<div class="song-artist">${escapeHtml(artist)}</div>` : ""}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, ytID, mainTitle)}</td>`;
+    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(mainTitle)}</div>${artist ? `<div class="song-artist">${escapeHtml(artist)}</div>` : ""}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, mainTitle)}</td>`;
     fragment.appendChild(row);
   });
   songListEl.appendChild(fragment);
@@ -322,11 +388,12 @@ function renderSongs() {
   bindThumbnailMotion();
 }
 
-function renderThumbnail(link, ytID, title) {
-  if (!ytID) return '<span class="video-unavailable">無影片</span>';
-  const safeLink = escapeAttribute(link);
+function renderThumbnail(link, title) {
+  const video = parseYouTubeLink(link);
+  if (!video) return '<span class="video-unavailable">無影片</span>';
+  const safeLink = escapeAttribute(video.url);
   const safeTitle = escapeAttribute(`${title} YouTube 影片`);
-  return `<a class="thumbnail-link" href="${safeLink}" target="_blank" rel="noopener noreferrer" aria-label="${safeTitle}"><img class="thumbnail-image" src="https://img.youtube.com/vi/${ytID}/mqdefault.jpg" alt="${safeTitle}" loading="lazy" decoding="async" /><span class="thumbnail-fallback" hidden>縮圖無法載入</span></a>`;
+  return `<a class="thumbnail-link" href="${safeLink}" target="_blank" rel="noopener noreferrer" aria-label="${safeTitle}"><img class="thumbnail-image" src="https://img.youtube.com/vi/${video.id}/mqdefault.jpg" alt="${safeTitle}" loading="lazy" decoding="async" /><span class="thumbnail-fallback" hidden>縮圖無法載入</span></a>`;
 }
 
 function splitSongTitle(songTitle = "") {
@@ -334,22 +401,23 @@ function splitSongTitle(songTitle = "") {
   return [parts[0] || "未命名歌曲", parts[1] || ""];
 }
 
-function setEventUrl(title) {
+function setEventUrl({ title, dateKey }) {
   const url = new URL(window.location.href);
   url.searchParams.set("event", title);
-  window.history.pushState({ event: title }, "", url);
+  if (dateKey) url.searchParams.set("date", dateKey);
+  else url.searchParams.delete("date");
+  window.history.pushState({ event: title, date: dateKey }, "", url);
 }
 
 function clearEventUrl() {
   const url = new URL(window.location.href);
   url.searchParams.delete("event");
+  url.searchParams.delete("date");
   window.history.pushState({}, "", url);
 }
 
 backButton.addEventListener("click", () => {
-  subtitleEl.textContent = defaultSubtitle;
-  currentEventTitle = "";
-  switchPage(songPage, eventPage);
+  showEventList();
   clearEventUrl();
 });
 
@@ -358,12 +426,9 @@ eventSortEl.addEventListener("change", renderEvents);
 songSearchEl.addEventListener("input", renderSongs);
 retryButton.addEventListener("click", loadData);
 window.addEventListener("popstate", () => {
-  const title = new URLSearchParams(window.location.search).get("event");
-  if (title && eventSongMap.has(title)) showSongsForEvent(title, false);
-  else if (!songPage.classList.contains("hidden")) {
-    subtitleEl.textContent = defaultSubtitle;
-    switchPage(songPage, eventPage);
-  }
+  const event = getEventFromUrl();
+  if (event) showSongsForEvent(event, false);
+  else if (!songPage.classList.contains("hidden")) showEventList();
 });
 songListEl.addEventListener("error", (event) => {
   if (event.target.matches(".thumbnail-image")) {
@@ -438,9 +503,22 @@ function formatDate(value) {
   if (!date) return String(value);
   return date.toLocaleDateString("zh-TW", { year: "numeric", month: "long", day: "numeric" });
 }
-function extractYouTubeID(url = "") {
-  const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/))([\w-]+)/);
-  return match ? match[1] : null;
+// Accepts watch, youtu.be, Shorts, live and embed links. Returns null for anything that is not a YouTube video.
+function parseYouTubeLink(link) {
+  const text = String(link || "").trim();
+  if (!text) return null;
+  let url;
+  try { url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`); } catch { return null; }
+  if (!["http:", "https:"].includes(url.protocol)) return null;
+
+  const host = url.hostname.replace(/^(www|m|music)\./, "");
+  const path = url.pathname.split("/").filter(Boolean);
+  let id = "";
+  if (host === "youtu.be") id = path[0];
+  else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    id = ["shorts", "live", "embed", "v"].includes(path[0]) ? path[1] : url.searchParams.get("v");
+  }
+  return /^[\w-]{11}$/.test(id || "") ? { id, url: url.href } : null;
 }
 function escapeHtml(value = "") {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
