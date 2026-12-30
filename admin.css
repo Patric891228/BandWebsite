@@ -58,3 +58,8 @@ dialog div { display: flex; justify-content: flex-end; gap: 0.8rem; margin-top: 
   .song-tools { gap: 0.4rem; }
   .song-tools button { min-width: 40px; padding: 0 0.6rem; }
 }
+.help { margin-top: 2rem; padding: 1rem 1.5rem; border-radius: 20px; background: var(--panel); }
+.help summary { min-height: 44px; align-content: center; cursor: pointer; }
+.help dl { margin: 0.4rem 0 0.6rem; }
+.help dt { margin-top: 1rem; font-weight: 500; }
+.help dd { margin: 0.2rem 0 0; max-width: 46rem; color: var(--subtle); }

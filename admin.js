@@ -1,6 +1,7 @@
 // The key after "#" in the address is checked by the Apps Script. It is never sent to this site and must never be written here.
 const API_URL = "https://script.google.com/macros/s/AKfycbwkV_d1-Jl0dLzQLX5URCgxXecjHNHTxAR0KtcbuCD8piiOqCXDrZIm-6FeegTivinD/exec";
 const TIMEOUT_MS = 45000;
+const DRAFT_KEY = "band-admin-draft"; // Unsaved form only. The key in the address is never stored.
 const $ = (id) => document.getElementById(id);
 const narrowQuery = window.matchMedia("(max-width: 760px)");
 
@@ -27,9 +28,11 @@ async function call(action, data = {}) {
     });
     result = await response.json();
   } catch {
-    throw new Error(action === "list"
+    const error = new Error(action === "list"
       ? "連不上歌單。請確認網路，以及 Apps Script 已經更新部署。"
-      : "沒有收到回應，不確定有沒有存進去。請重新整理確認後再修改。");
+      : "沒有收到回應，不確定有沒有寫進試算表。");
+    error.isUncertain = action !== "list";
+    throw error;
   }
   if (!result.ok) throw new Error(result.error || "發生錯誤，請再試一次。");
   return result;
@@ -99,13 +102,56 @@ function isDirty() {
   return Boolean(current) && JSON.stringify(readForm()) !== savedForm;
 }
 
+function writeDraft() {
+  try {
+    if (isDirty()) window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ id: current.id, rev: current.rev, form: readForm() }));
+    else window.localStorage.removeItem(DRAFT_KEY);
+  } catch {}
+}
+
+function clearDraft() {
+  try { window.localStorage.removeItem(DRAFT_KEY); } catch {}
+}
+
+/** Reopens a form that was closed before it was saved. Keeps the old rev, so a newer version is still noticed on save. */
+function restoreDraft() {
+  let draft = null;
+  try { draft = JSON.parse(window.localStorage.getItem(DRAFT_KEY)); } catch {}
+  if (!Array.isArray(draft?.form?.songs)) return false;
+  const latest = events.find(({ id }) => id === draft.id);
+  if (matchesForm(findByForm(draft.form), draft.form)) {
+    clearDraft();
+    return false;
+  }
+  openEditor(latest || { id: draft.id, title: draft.form.title });
+  current = { ...current, rev: draft.rev, songs: latest?.songs || [] };
+  fillForm(draft.form);
+  return true;
+}
+
+function fillForm({ date, title, songs }) {
+  $("date").value = date || "";
+  $("title").value = title || "";
+  $("songs").replaceChildren();
+  songs.forEach((song) => addSongRow({ ...song, row: song.row ?? undefined }));
+  updateMoveButtons();
+}
+
+const tidy = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+
+function findByForm(form) {
+  return events.find(({ date, title }) => date === form.date && tidy(title) === tidy(form.title));
+}
+
+function matchesForm(event, form) {
+  return Boolean(event) && event.songs.length === form.songs.length && event.songs.every((song, index) =>
+    ["song", "link", "video"].every((name) => tidy(song[name]) === tidy(form.songs[index][name])));
+}
+
 function openEditor(event) {
   current = event;
   $("editorHeading").textContent = event.id ? event.title : "新增演出";
-  $("date").value = event.date || "";
-  $("title").value = event.title || "";
-  $("songs").replaceChildren();
-  (event.songs || [{}]).forEach(addSongRow);
+  fillForm({ date: event.date, title: event.title, songs: event.songs || [{}] });
   $("remove").hidden = !event.id;
   $("formMessage").textContent = "";
   $("editor").querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
@@ -113,7 +159,6 @@ function openEditor(event) {
   $("placeholder").hidden = true;
   $("app").classList.add("is-editing");
   savedForm = JSON.stringify(readForm());
-  updateMoveButtons();
   renderList();
   if (narrowQuery.matches) window.scrollTo(0, 0);
   $("editorHeading").focus({ preventScroll: true });
@@ -139,6 +184,7 @@ function ask(text, yes) {
 
 async function leaveEditor(next) {
   if (isDirty() && !await ask("這場還有沒儲存的修改，要放棄嗎？", "放棄修改")) return;
+  clearDraft();
   next();
 }
 
@@ -187,10 +233,17 @@ function validate() {
   return !problems.length;
 }
 
-async function run(action, data, progress, done, after) {
+function showError(message) {
+  setStatus(message, true);
+  if (current) $("formMessage").textContent = message;
+}
+
+/** Runs one request. When it fails, recover() gets the error and may handle it by returning true. */
+async function run(action, data, progress, done, after, recover = async () => false) {
   if (busy) return;
   setStatus(progress);
   setBusy(true);
+  let failure = null;
   try {
     const result = await call(action, data);
     setBusy(false);
@@ -198,33 +251,152 @@ async function run(action, data, progress, done, after) {
     after();
     setStatus(done);
   } catch (error) {
-    setBusy(false);
-    updateMoveButtons();
-    setStatus(error.message, true);
-    if (current) $("formMessage").textContent = error.message;
+    failure = error;
   }
+  if (!failure) return;
+  let handled = false;
+  try {
+    if (failure.isUncertain || isConflict(failure)) {
+      setStatus("正在向試算表確認目前的內容…");
+      applySnapshot(await call("list"));
+      setBusy(false);
+      updateMoveButtons();
+      handled = await recover(failure);
+    }
+  } catch {
+    failure = new Error(current
+      ? "目前連不上試算表，不確定有沒有寫進去。你填的內容還留在這一頁，連線恢復後再按一次就會重新核對。"
+      : "目前連不上試算表，不確定有沒有完成。連線恢復後請重新整理確認。");
+  }
+  if (handled) return;
+  setBusy(false);
+  updateMoveButtons();
+  showError(failure.message);
+}
+
+// Matches the wording in apps-script/Code.gs, so the deployed script does not need an update.
+function isConflict({ message }) {
+  return /剛剛被改過|已經有同名的活動/.test(message);
+}
+
+const SAVED_MESSAGE = "已存進試算表，網站重新整理後就會更新。";
+
+function finishSave(form) {
+  clearDraft();
+  openEditor(findByForm(form) || { id: "" });
+}
+
+function save() {
+  const form = readForm();
+  return run("save", { ...form, id: current.id, rev: current.rev }, "正在儲存…", SAVED_MESSAGE, () => finishSave(form),
+    (error) => recoverSave(error, form));
+}
+
+async function recoverSave(error, form) {
+  if (matchesForm(findByForm(form), form)) {
+    finishSave(form);
+    setStatus(SAVED_MESSAGE);
+    return true;
+  }
+  const latest = events.find(({ id }) => id === current.id);
+  const isUnchanged = current.id ? latest?.rev === current.rev : !findByForm(form);
+  if (isUnchanged) {
+    showError("這次沒有存進去，你填的內容還在，請再按一次「儲存」。");
+    return true;
+  }
+  // A new event with a name that is already taken needs another name or date, not an overwrite.
+  if (!current.id || (latest?.rev === current.rev)) return false;
+
+  setStatus("這場已經在別處被修改，還沒有儲存。", true);
+  const overwrite = await ask(latest
+    ? "你編輯的時候，這場已經在別處被修改。要用你現在填的內容蓋過去嗎？選「取消」會保留你填的內容，先不儲存。"
+    : "你編輯的時候，這場已經在別處被刪除或改名。要用你現在填的內容重新建立一場嗎？", latest ? "用我的內容" : "重新建立");
+  if (!overwrite) {
+    showError("還沒有儲存。想看最新的內容，請從演出列表重新點這一場。");
+    return true;
+  }
+  // Row numbers point at the old version, so match the songs again to keep their extra columns.
+  const unused = new Map((latest?.songs || []).map((song) => [song.row, tidy(song.song)]));
+  const names = readForm().songs.map(({ song }) => tidy(song));
+  Array.from($("songs").children).forEach((item, index) => {
+    const row = Array.from(unused.keys()).find((key) => unused.get(key) === names[index]);
+    if (row === undefined) delete item.dataset.row;
+    else {
+      item.dataset.row = row;
+      unused.delete(row);
+    }
+  });
+  current = latest || { id: "" };
+  await save();
+  return true;
+}
+
+async function recoverRemove(removed) {
+  const latest = events.find(({ id }) => id === removed.id);
+  clearDraft();
+  if (!latest) {
+    closeEditor();
+    setStatus("已刪除。");
+    return true;
+  }
+  openEditor(latest);
+  showError(latest.rev === removed.rev
+    ? "這次沒有刪除成功，請再試一次。"
+    : "這場剛剛在別處被修改，所以還沒刪除。已載入最新內容，請看過再決定。");
+  return true;
+}
+
+/** The script undoes whatever came last, so check first that it is still the change shown on this page. */
+async function undoLast() {
+  if (busy) return;
+  const shown = JSON.stringify([$("undoSummary").textContent, events]);
+  setStatus("正在確認上一次修改…");
+  setBusy(true);
+  try {
+    const result = await call("list");
+    setBusy(false);
+    applySnapshot(result);
+  } catch (error) {
+    setBusy(false);
+    setStatus(error.message, true);
+    return;
+  }
+  closeEditor();
+  if (JSON.stringify([$("undoSummary").textContent, events]) !== shown) {
+    setStatus("試算表剛剛在別處被修改，所以還沒復原。列表已更新，請確認「上一次修改」是你要復原的那一筆。", true);
+    return;
+  }
+  const before = JSON.stringify(events);
+  await run("undo", {}, "正在復原…", "已復原上一次修改。", closeEditor, async (error) => {
+    if (!error.isUncertain) return false;
+    const isUndone = JSON.stringify(events) !== before;
+    setStatus(isUndone ? "已復原上一次修改。" : "這次沒有復原成功，請再試一次。", !isUndone);
+    return true;
+  });
 }
 
 $("editor").addEventListener("submit", (submitEvent) => {
   submitEvent.preventDefault();
   if (busy || !validate()) return;
-  const form = readForm();
-  run("save", { ...form, id: current.id, rev: current.rev }, "正在儲存…", "已存進試算表，網站重新整理後就會更新。", () => {
-    openEditor(events.find(({ date, title }) => date === form.date && title === form.title.replace(/\s+/g, " ")) || { id: "" });
-  });
+  save();
 });
 
 $("editor").addEventListener("input", (event) => {
   event.target.removeAttribute("aria-invalid");
   $("formMessage").textContent = "";
+  writeDraft();
 });
 
 $("remove").addEventListener("click", async () => {
   if (!await ask(`要刪除「${current.title}」和它的 ${current.songs.length} 首歌嗎？刪除後可以按「復原這次修改」救回來。`, "刪除")) return;
-  run("remove", { id: current.id, rev: current.rev }, "正在刪除…", "已刪除。", closeEditor);
+  const removed = current;
+  run("remove", { id: removed.id, rev: removed.rev }, "正在刪除…", "已刪除。", () => {
+    clearDraft();
+    closeEditor();
+  }, () => recoverRemove(removed));
 });
 
-$("undo").addEventListener("click", () => leaveEditor(() => run("undo", {}, "正在復原…", "已復原上一次修改。", closeEditor)));
+$("undo").addEventListener("click", () => leaveEditor(undoLast));
 $("addEvent").addEventListener("click", () => leaveEditor(() => openEditor({ id: "" })));
 $("back").addEventListener("click", () => leaveEditor(closeEditor));
 $("addSong").addEventListener("click", () => {
@@ -242,6 +414,7 @@ $("songs").addEventListener("click", (event) => {
     $("addSong").focus();
   }
   updateMoveButtons();
+  writeDraft();
   if (button.dataset.move) (button.disabled ? item.querySelector("[data-move]:not(:disabled)") : button)?.focus();
 });
 window.addEventListener("beforeunload", (event) => { if (isDirty()) event.preventDefault(); });
@@ -250,5 +423,9 @@ window.addEventListener("hashchange", () => window.location.reload());
 call("list").then((result) => {
   applySnapshot(result);
   $("app").hidden = false;
+  if (result.hasVideo && restoreDraft()) {
+    setStatus("上次有還沒儲存的修改，已經幫你放回來。確認後請按「儲存」，不要的話按「返回演出列表」。");
+    return;
+  }
   setStatus(result.hasVideo ? "修改會直接寫進試算表。" : "試算表還沒有「演出影片」欄，請先在 Apps Script 執行 setup。", !result.hasVideo);
 }).catch((error) => setStatus(error.message, true));

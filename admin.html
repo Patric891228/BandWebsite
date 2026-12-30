@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="admin.css?v=1" />
+  <link rel="stylesheet" href="admin.css?v=2" />
 </head>
 <body>
   <header class="top">
@@ -50,6 +50,22 @@
     <p id="placeholder" class="placeholder">選一場演出開始修改，或新增一場。</p>
   </main>
 
+  <details class="help">
+    <summary>遇到問題怎麼辦</summary>
+    <dl>
+      <dt>改錯或誤刪</dt>
+      <dd>按「復原這次修改」，可以一次一次往前復原，最多 50 次。</dd>
+      <dt>復原也救不回來</dt>
+      <dd>打開試算表，點「檔案 &gt; 版本記錄 &gt; 查看版本記錄」，選出問題之前的版本還原。這會還原整份試算表，之後的修改要重新輸入。</dd>
+      <dt>後台網址外流，或有人亂改</dt>
+      <dd>先在試算表點「擴充功能 &gt; Apps Script」，選 <code>resetAdminLink</code> 並執行，舊網址會立刻失效，新網址在執行紀錄裡。再用上面的方法把資料還原。</dd>
+      <dt>顯示「這個後台網址無效」</dt>
+      <dd>網址可能沒有複製完整，或已經換過一組。執行 <code>setup</code> 可以再看一次目前的網址，不會改動歌單。</dd>
+      <dt>後台連不上，或網站顯示「資料載入失敗」</dt>
+      <dd>先確認網路，過幾分鐘再試。如果一直這樣，檢查試算表第一列的日期、活動、歌曲、連結標題有沒有被改掉或刪除，再看 Apps Script 的部署是否還在。急的時候可以直接改試算表。</dd>
+    </dl>
+  </details>
+
   <template id="songTemplate">
     <li class="song">
       <div class="song-tools">
@@ -70,6 +86,6 @@
       <div><button value="no">取消</button><button id="confirmYes" value="yes" class="primary"></button></div>
     </form>
   </dialog>
-  <script src="admin.js?v=1"></script>
+  <script src="admin.js?v=2"></script>
 </body>
 </html>
