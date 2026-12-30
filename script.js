@@ -20,6 +20,13 @@ const eventDetailsEl = document.getElementById("eventDetails");
 const songSearchEl = document.getElementById("songSearch");
 const songCountEl = document.getElementById("songCount");
 const songEmptyEl = document.getElementById("songEmpty");
+const homeIntroEl = document.getElementById("homeIntro");
+const bandStatsEl = document.getElementById("bandStats");
+const liveScreenEl = document.getElementById("liveScreen");
+const livePosterEl = document.getElementById("livePoster");
+const tracksEl = document.querySelector(".tracks");
+const liveTitleEl = document.getElementById("liveTitle");
+const searchSectionEl = document.querySelector(".search-section");
 const themeToggleEl = document.getElementById("themeToggle");
 const themeIconEl = document.getElementById("themeIcon");
 
@@ -47,10 +54,63 @@ themeToggleEl.addEventListener("click", () => {
   applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark", true);
 });
 
+// The band introduction belongs to the list view only. Hide it at once for links to a single event.
+function setEventView(isEvent) {
+  document.body.classList.toggle("is-event-view", isEvent);
+  if (isEvent) resetLivePlayer();
+}
+
+const featuredVideo = { id: livePosterEl.dataset.videoId, title: liveTitleEl.textContent };
+
+function markCurrentVideo(id, title) {
+  liveTitleEl.textContent = title;
+  homeIntroEl.querySelectorAll(".track, .cover").forEach((link) => {
+    if (link.dataset.videoId === id) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
+  });
+  const track = tracksEl.querySelector("[aria-current]");
+  tracksEl.classList.toggle("has-current", Boolean(track));
+  if (track) tracksEl.style.setProperty("--marker-y", `${track.parentElement.offsetTop}px`);
+}
+
+function playLiveVideo(id, title) {
+  const frame = document.createElement("iframe");
+  frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&playsinline=1&rel=0`;
+  frame.title = `忘憂 演出影片：${title}`;
+  frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  frame.referrerPolicy = "strict-origin-when-cross-origin";
+  frame.allowFullscreen = true;
+  frame.classList.add("is-loading");
+  frame.addEventListener("load", () => frame.classList.remove("is-loading"), { once: true });
+  liveScreenEl.replaceChildren(frame);
+  markCurrentVideo(id, title);
+  frame.focus({ preventScroll: true });
+}
+
+function resetLivePlayer() {
+  if (liveScreenEl.contains(livePosterEl)) return;
+  liveScreenEl.replaceChildren(livePosterEl);
+  markCurrentVideo(featuredVideo.id, featuredVideo.title);
+}
+
+homeIntroEl.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-video-id]");
+  // Keep normal link behaviour for new-tab clicks, and when opened as a local file, where YouTube refuses to embed.
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || !window.location.protocol.startsWith("http")) return;
+  event.preventDefault();
+  playLiveVideo(link.dataset.videoId, link === livePosterEl ? featuredVideo.title : link.querySelector(".video-title").textContent);
+  if (link !== livePosterEl) {
+    liveScreenEl.scrollIntoView({ behavior: reducedMotionQuery.matches ? "instant" : "smooth", block: "nearest" });
+  }
+});
+
+setEventView(new URLSearchParams(window.location.search).has("event"));
+
 let allData = [];
 let eventMap = new Map();
-// Tracked separately from the "hidden" class, which only changes once the page transition ends.
+// Tracked separately from the "hidden" class, which changes a frame later, inside the view transition.
 let isEventOpen = false;
+let openEventKey = "";
 let eventListScrollY = 0;
 let currentSongs = [];
 let requestController = null;
@@ -156,6 +216,7 @@ async function loadData() {
     loadingEl.hidden = true;
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
+    renderBandStats();
     renderEvents();
     if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();
@@ -166,6 +227,7 @@ async function loadData() {
       ? "資料載入時間過長，請稍後重試。"
       : "資料載入失敗，請確認網路連線後重試。";
     loadingMessageEl.hidden = false;
+    setEventView(false);
     stopLoadingAnimation();
     retryButton.hidden = false;
   } finally {
@@ -266,17 +328,33 @@ function renderEvents() {
   }
 
   const fragment = document.createDocumentFragment();
+  let previousYear = null;
   events.forEach((event) => {
-    const { title, songs, rawDate } = event;
+    const year = event.date?.getFullYear() ?? null;
     const card = document.createElement("button");
     card.type = "button";
     card.className = "event-card";
-    card.innerHTML = `<span class="event-card-body"><span class="event-card-date">${escapeHtml(formatDate(rawDate))}</span><span class="event-card-title">${escapeHtml(title)}</span><span class="event-card-meta"><span>${songs.length} 首歌曲</span><span class="event-card-arrow" aria-hidden="true">↗</span></span></span>`;
+    card.dataset.key = event.key;
+    card.innerHTML = `${renderCardDate(event, year !== previousYear)}<span class="event-card-title">${escapeHtml(event.title)}</span><span class="event-card-meta">${event.songs.length} 首歌</span>`;
+    previousYear = year;
     card.addEventListener("click", () => showSongsForEvent(event, true));
     fragment.appendChild(card);
   });
   eventListEl.appendChild(fragment);
-  animateEventCards();
+}
+
+// The year is only drawn where it changes; screen readers always get the full date.
+function renderCardDate({ date, rawDate }, showYear) {
+  const fullDate = escapeHtml(formatDate(rawDate));
+  if (!date) return `<span class="event-card-year"></span><span class="event-card-date">${fullDate}</span>`;
+  return `<span class="event-card-year" aria-hidden="true">${showYear ? date.getFullYear() : ""}</span><span class="event-card-date"><span class="sr-only">${fullDate}</span><span aria-hidden="true">${date.getMonth() + 1}.${date.getDate()}</span></span>`;
+}
+
+function renderBandStats() {
+  const years = Array.from(eventMap.values(), ({ date }) => date?.getFullYear()).filter(Boolean);
+  const songNames = new Set(allData.filter((song) => song?.song).map((song) => normalizeSearch(splitSongTitle(song.song)[0])));
+  if (!years.length || !songNames.size) return;
+  bandStatsEl.textContent = `${Math.min(...years)} 年至今，${eventMap.size} 場演出，${songNames.size} 首歌。`;
 }
 
 function getMatchingSongs(search) {
@@ -340,27 +418,38 @@ function getEventFromUrl() {
 
 function openEventFromUrl() {
   const event = getEventFromUrl();
-  if (event) showSongsForEvent(event, false);
+  if (event) showSongsForEvent(event, false, false);
+  else setEventView(false);
 }
 
-function showSongsForEvent(event, updateUrl = true) {
+function showSongsForEvent(event, updateUrl = true, animate = true) {
   if (!isEventOpen) eventListScrollY = window.scrollY;
   isEventOpen = true;
-  currentSongs = event.songs;
-  subtitleEl.textContent = `🎼 ${event.title}`;
-  songSearchEl.value = "";
-  renderEventDetails(event);
-  renderSongs();
-  switchPage(eventPage, songPage);
-  window.scrollTo({ top: 0, behavior: "instant" });
+  openEventKey = event.key;
+  const update = () => {
+    setEventView(true);
+    currentSongs = event.songs;
+    subtitleEl.textContent = event.title;
+    songSearchEl.value = "";
+    renderEventDetails(event);
+    renderSongs();
+    swapPage(eventPage, songPage);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  if (animate) transitionView(update, () => [getCardTitleEl(event.key), subtitleEl]);
+  else update();
   if (updateUrl) setEventUrl(event);
 }
-
-function showEventList() {
+function showEventList(animate = true) {
   isEventOpen = false;
-  subtitleEl.textContent = defaultSubtitle;
-  switchPage(songPage, eventPage);
-  window.scrollTo({ top: eventListScrollY, behavior: "instant" });
+  const key = openEventKey;
+  const update = () => {
+    setEventView(false);
+    swapPage(songPage, eventPage);
+    window.scrollTo({ top: eventListScrollY, behavior: "instant" });
+  };
+  if (animate) transitionView(update, () => [subtitleEl, getCardTitleEl(key)]);
+  else update();
 }
 
 function renderEventDetails({ songs, rawDate }) {
@@ -392,8 +481,6 @@ function renderSongs() {
     fragment.appendChild(row);
   });
   songListEl.appendChild(fragment);
-  animateSongRows();
-  bindThumbnailMotion();
 }
 
 function renderThumbnail(link, title) {
@@ -433,17 +520,20 @@ eventSearchEl.addEventListener("input", () => {
   renderEvents();
   // The search bar stays visible on the event page, so a new query there returns to the results.
   if (!isEventOpen || !eventSearchEl.value.trim()) return;
-  eventListScrollY = 0;
-  showEventList();
+  showEventList(false);
+  // The introduction sits above the search bar, so bring the results into view.
+  searchSectionEl.scrollIntoView({ behavior: "instant", block: "start" });
   clearEventUrl();
 });
 eventSortEl.addEventListener("change", renderEvents);
 songSearchEl.addEventListener("input", renderSongs);
 retryButton.addEventListener("click", loadData);
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", ({ hasUAVisualTransition }) => {
+  // The iPhone back swipe already animates the page itself.
+  const animate = !hasUAVisualTransition;
   const event = getEventFromUrl();
-  if (event) showSongsForEvent(event, false);
-  else if (isEventOpen) showEventList();
+  if (event) showSongsForEvent(event, false, animate);
+  else if (isEventOpen) showEventList(animate);
 });
 songListEl.addEventListener("error", (event) => {
   if (event.target.matches(".thumbnail-image")) {
@@ -453,59 +543,61 @@ songListEl.addEventListener("error", (event) => {
   }
 }, true);
 
-function switchPage(fromElement, toElement) {
-  if (!canUseGsap()) {
-    toElement.classList.remove("hidden");
-    fromElement.classList.add("hidden");
-    return;
-  }
+function swapPage(fromElement, toElement) {
   toElement.classList.remove("hidden");
-  toElement.classList.add("page-section");
-  fromElement.classList.add("page-section");
-  gsap.killTweensOf([fromElement, toElement]);
-  gsap.set(toElement, { autoAlpha: 0, y: 18, scale: 0.992 });
-  const timeline = gsap.timeline({ defaults: { ease: "power3.out" } });
-  if (!fromElement.classList.contains("hidden")) {
-    timeline.to(fromElement, { autoAlpha: 0, y: -8, scale: 0.996, duration: 0.18, ease: "power2.in", onComplete: () => {
-      fromElement.classList.add("hidden");
-      gsap.set(fromElement, { clearProps: "opacity,visibility,transform" });
-    } });
-  }
-  timeline.to(toElement, { autoAlpha: 1, y: 0, scale: 1, duration: 0.38, clearProps: "opacity,visibility,transform" }, "-=0.04");
+  fromElement.classList.add("hidden");
 }
 
-function animateEventCards() {
-  const cards = canUseGsap() ? gsap.utils.toArray(".event-card") : Array.from(document.querySelectorAll(".event-card"));
-  if (!canUseGsap()) {
-    cards.forEach((card, index) => { card.classList.add("is-entering"); card.style.animationDelay = `${index * 0.06}s`; });
+/*
+ * Motion. Timings follow the Motion Prompt library (MIT License, (c) 2026 Shohei Ohtaki):
+ * #060 segmented control, #073 parallax, #074 fade-in on scroll, #082 image zoom, #086 underline,
+ * #093 smooth scroll, #161 view transition. https://github.com/showheyohtaki/motion-prompt
+ * Everything moves with transform and opacity only, so phones do not have to redraw the layout.
+ */
+
+// Runs update() as a view transition in which sourceEl's text travels to targetEl. Browsers without support just swap.
+function transitionView(update, getSharedEls) {
+  if (!document.startViewTransition || reducedMotionQuery.matches) {
+    update();
     return;
   }
-  gsap.fromTo(cards, { autoAlpha: 0, y: 24, scale: 0.985 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.5, stagger: 0.055, ease: "power3.out", clearProps: "opacity,visibility,transform" });
+  const [sourceEl] = getSharedEls();
+  if (sourceEl) sourceEl.style.viewTransitionName = "event-title";
+  let targetEl;
+  const transition = document.startViewTransition(() => {
+    if (sourceEl) sourceEl.style.viewTransitionName = "";
+    update();
+    [, targetEl] = getSharedEls();
+    if (targetEl) targetEl.style.viewTransitionName = "event-title";
+  });
+  // A second navigation cuts the first one short; that is expected, not an error.
+  transition.ready.catch(() => {});
+  transition.finished.finally(() => { if (targetEl) targetEl.style.viewTransitionName = ""; });
 }
 
-function animateSongRows() {
-  const rows = Array.from(songListEl.querySelectorAll("tr"));
-  if (!canUseGsap()) {
-    rows.forEach((row, index) => { row.classList.add("fade-in-up-delayed"); row.style.animationDelay = `${index * 0.05}s`; });
-    return;
-  }
-  gsap.fromTo(rows, { autoAlpha: 0, y: 16 }, { autoAlpha: 1, y: 0, duration: 0.36, stagger: 0.045, ease: "power2.out", clearProps: "opacity,visibility,transform" });
+function getCardTitleEl(key) {
+  const card = Array.from(eventListEl.children).find((element) => element.dataset.key === key);
+  return card?.querySelector(".event-card-title");
 }
 
-function bindThumbnailMotion() {
-  if (!canUseGsap()) return;
-  songListEl.querySelectorAll(".thumbnail-link").forEach((link) => {
-    const image = link.querySelector(".thumbnail-image");
-    const lift = () => { gsap.to(image, { scale: 1.055, duration: 0.24, ease: "power2.out" }); gsap.to(link, { y: -2, duration: 0.24, ease: "power2.out" }); };
-    const settle = () => { gsap.to(image, { scale: 1, duration: 0.28, ease: "power2.out" }); gsap.to(link, { y: 0, duration: 0.28, ease: "power2.out" }); };
-    link.addEventListener("mouseenter", lift);
-    link.addEventListener("focus", lift);
-    link.addEventListener("mouseleave", settle);
-    link.addEventListener("blur", settle);
+function revealOnScroll() {
+  if (reducedMotionQuery.matches || !("IntersectionObserver" in window)) return;
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.remove("is-waiting");
+      observer.unobserve(entry.target);
+    });
+  }, { rootMargin: "0px 0px -12% 0px" });
+  document.querySelectorAll("[data-reveal]").forEach((element) => {
+    // Leave anything already on screen alone, so nothing blinks out on load.
+    if (element.getBoundingClientRect().top < window.innerHeight) return;
+    element.classList.add("reveal", "is-waiting");
+    observer.observe(element);
   });
 }
+revealOnScroll();
 
-function canUseGsap() { return Boolean(window.gsap) && !reducedMotionQuery.matches; }
 function parseDate(value) {
   if (!value) return null;
   const normalized = /^\d{4}-\d{1,2}-\d{1,2}$/.test(String(value)) ? `${value}T00:00:00` : value;
