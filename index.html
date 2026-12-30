@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="style.css?v=band-home-4" />
+  <link rel="stylesheet" href="style.css?v=band-home-5" />
 </head>
 <body>
   <header class="site-header">
@@ -33,13 +33,14 @@
 
     <section class="videos" id="live" aria-labelledby="liveHeading">
       <h2 id="liveHeading">影片</h2>
+      <div id="liveEvents" class="live-events" role="group" aria-label="選擇演出場次" hidden></div>
       <div class="live-layout" data-reveal>
         <div id="liveScreen" class="live-screen">
           <a id="livePoster" class="live-poster" href="https://www.youtube.com/watch?v=y5HoW51dC68" target="_blank" rel="noopener noreferrer" data-video-id="y5HoW51dC68" aria-label="播放現場影片：天使にふれたよ"><img src="images/live-poster.jpg" width="1280" height="720" alt="" /><span class="live-play"><svg aria-hidden="true" viewBox="0 0 12 14"><path d="M1.5 1.2v11.6L11 7z" /></svg></span></a>
         </div>
         <div>
-          <h3>一輩子的少女樂團</h3>
-          <p>2026.3.14 現場，整場獻給<span lang="ja">放課後ティータイム</span></p>
+          <h3 id="liveEventTitle">一輩子的少女樂團</h3>
+          <p><span id="liveEventDate">2026.3.14 現場</span><span id="liveNote">，整場獻給<span lang="ja">放課後ティータイム</span></span></p>
           <p class="sr-only" aria-live="polite">目前選擇：<span id="liveTitle" lang="ja">天使にふれたよ</span></p>
           <ul class="tracks has-current">
             <li><a class="track" href="https://www.youtube.com/watch?v=y5HoW51dC68" target="_blank" rel="noopener noreferrer" data-video-id="y5HoW51dC68" aria-current="true"><svg aria-hidden="true" viewBox="0 0 12 14"><path d="M1.5 1.2v11.6L11 7z" /></svg><span class="video-title" lang="ja">天使にふれたよ</span></a></li>
@@ -162,6 +163,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=band-home-3"></script>
+  <script src="script.js?v=band-home-5"></script>
 </body>
 </html>

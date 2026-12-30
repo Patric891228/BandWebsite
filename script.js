@@ -25,6 +25,10 @@ const bandStatsEl = document.getElementById("bandStats");
 const liveScreenEl = document.getElementById("liveScreen");
 const livePosterEl = document.getElementById("livePoster");
 const tracksEl = document.querySelector(".tracks");
+const liveEventsEl = document.getElementById("liveEvents");
+const liveEventTitleEl = document.getElementById("liveEventTitle");
+const liveEventDateEl = document.getElementById("liveEventDate");
+const liveNoteEl = document.getElementById("liveNote");
 const liveTitleEl = document.getElementById("liveTitle");
 const searchSectionEl = document.querySelector(".search-section");
 const themeToggleEl = document.getElementById("themeToggle");
@@ -34,6 +38,7 @@ const defaultSubtitle = "";
 const dataUrl = "https://script.google.com/macros/s/AKfycbwkV_d1-Jl0dLzQLX5URCgxXecjHNHTxAR0KtcbuCD8piiOqCXDrZIm-6FeegTivinD/exec";
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 const LOAD_TIMEOUT_MS = 20000;
+const LIVE_EVENT_LIMIT = 5;
 
 function applyTheme(theme, persist = false) {
   const isDark = theme === "dark";
@@ -60,7 +65,9 @@ function setEventView(isEvent) {
   if (isEvent) resetLivePlayer();
 }
 
-const featuredVideo = { id: livePosterEl.dataset.videoId, title: liveTitleEl.textContent };
+// The band's pick, written in index.html. It opens first whenever its event is shown.
+const pickedVideoId = livePosterEl.dataset.videoId;
+let featuredVideo = { id: pickedVideoId, title: liveTitleEl.textContent };
 
 function markCurrentVideo(id, title) {
   liveTitleEl.textContent = title;
@@ -91,6 +98,87 @@ function resetLivePlayer() {
   if (liveScreenEl.contains(livePosterEl)) return;
   liveScreenEl.replaceChildren(livePosterEl);
   markCurrentVideo(featuredVideo.id, featuredVideo.title);
+}
+
+function getLiveEvents() {
+  return Array.from(eventMap.values(), (event) => ({
+    ...event,
+    videos: event.songs.flatMap((song) => {
+      const video = parseYouTubeLink(song.video);
+      return video ? [{ id: video.id, title: splitSongTitle(song.song)[0] }] : [];
+    })
+  })).filter(({ videos }) => videos.length)
+    .sort((a, b) => (b.date?.getTime() || 0) - (a.date?.getTime() || 0))
+    .slice(0, LIVE_EVENT_LIMIT);
+}
+
+function formatShortDate(date) {
+  return date ? `${date.getFullYear()}.${date.getMonth() + 1}.${date.getDate()}` : "";
+}
+
+function setPoster({ id, title }) {
+  featuredVideo = { id, title };
+  livePosterEl.dataset.videoId = id;
+  livePosterEl.href = `https://www.youtube.com/watch?v=${id}`;
+  livePosterEl.setAttribute("aria-label", `播放現場影片：${title}`);
+  const image = livePosterEl.querySelector("img");
+  if (id === pickedVideoId) {
+    image.onload = null;
+    image.src = "images/live-poster.jpg";
+    return;
+  }
+  // YouTube answers with a tiny grey picture when a video has no large thumbnail.
+  image.onload = () => {
+    if (image.naturalWidth > 120) return;
+    image.onload = null;
+    image.src = `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+  };
+  image.src = `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
+}
+
+function showLiveEvent(event) {
+  const picked = event.videos.find(({ id }) => id === pickedVideoId);
+  liveEventTitleEl.textContent = event.title;
+  liveEventDateEl.textContent = [formatShortDate(event.date), "現場"].filter(Boolean).join(" ");
+  liveNoteEl.hidden = !picked;
+  tracksEl.innerHTML = event.videos.map(({ id, title }) => `<li><a class="track" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer" data-video-id="${id}"><svg aria-hidden="true" viewBox="0 0 12 14"><path d="M1.5 1.2v11.6L11 7z" /></svg><span class="video-title" lang="ja">${escapeHtml(title)}</span></a></li>`).join("");
+  liveEventsEl.querySelectorAll("button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.key === event.key));
+  });
+  setPoster(picked || event.videos[0]);
+}
+
+function selectLiveEvent(event) {
+  showLiveEvent(event);
+  liveScreenEl.replaceChildren(livePosterEl);
+  markCurrentVideo(featuredVideo.id, featuredVideo.title);
+}
+
+function renderLiveEvents() {
+  // Until the spreadsheet has the video column, the videos written in index.html stay.
+  if (!allData.some((row) => "video" in row)) return;
+  const events = getLiveEvents();
+  document.querySelector(".live-layout").hidden = !events.length;
+  liveEventsEl.hidden = events.length < 2;
+  if (!events.length) return;
+  liveEventsEl.replaceChildren(...events.map((event) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.key = event.key;
+    button.innerHTML = `<span>${formatShortDate(event.date)}</span>${escapeHtml(event.title)}`;
+    button.addEventListener("click", () => {
+      selectLiveEvent(event);
+      button.scrollIntoView({ behavior: reducedMotionQuery.matches ? "instant" : "smooth", block: "nearest", inline: "nearest" });
+    });
+    return button;
+  }));
+  // Someone may already be watching by the time the data arrives. Leave their video alone.
+  const isPlaying = !liveScreenEl.contains(livePosterEl);
+  const playing = homeIntroEl.querySelector("[aria-current]")?.dataset.videoId;
+  const playingTitle = liveTitleEl.textContent;
+  if (!isPlaying) return selectLiveEvent(events[0]);
+  showLiveEvent(events.find(({ videos }) => videos.some(({ id }) => id === playing)) || events[0]);
+  markCurrentVideo(playing, playingTitle);
 }
 
 homeIntroEl.addEventListener("click", (event) => {
@@ -217,6 +305,7 @@ async function loadData() {
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
     renderBandStats();
+    renderLiveEvents();
     renderEvents();
     if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();
@@ -477,7 +566,9 @@ function renderSongs() {
     const row = document.createElement("tr");
     const [mainTitle, inlineArtist] = splitSongTitle(song.song || "");
     const artist = song.artist || inlineArtist;
-    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(mainTitle)}</div>${artist ? `<div class="song-artist">${escapeHtml(artist)}</div>` : ""}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, mainTitle)}</td>`;
+    const ownVideo = parseYouTubeLink(song.video);
+    const ownLink = ownVideo ? `<a class="own-video" href="${escapeAttribute(ownVideo.url)}" target="_blank" rel="noopener noreferrer">看我們的演出</a>` : "";
+    row.innerHTML = `<td class="px-4 py-4 text-center"><div class="song-title">${escapeHtml(mainTitle)}</div>${artist ? `<div class="song-artist">${escapeHtml(artist)}</div>` : ""}${ownLink}</td><td class="px-4 py-4 text-left">${renderThumbnail(song.link, mainTitle)}</td>`;
     fragment.appendChild(row);
   });
   songListEl.appendChild(fragment);

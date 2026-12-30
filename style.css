@@ -651,6 +651,16 @@ h2 { font-weight: 500; }
 .videos h2,
 .shows-heading,
 .band-copy h2 { margin: 0 0 1.5rem; font-size: 1.75rem; line-height: 1.4; letter-spacing: 0.05em; }
+.live-events { display: flex; gap: 0.6rem; margin: 0 -4px 1.5rem; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.live-events::-webkit-scrollbar { display: none; }
+.live-events[hidden],
+.live-layout[hidden] { display: none; }
+.live-events button { flex: 0 0 auto; min-height: 44px; max-width: 19rem; overflow: hidden; padding: 0 1.2rem; border: 1px solid var(--control-border); border-radius: 22px; background: transparent; color: var(--text-main); font: inherit; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: background-color 160ms ease; }
+.live-events button span { margin-right: 0.6rem; color: var(--text-subtle); }
+.live-events button:hover { background: var(--row-hover); }
+.live-events button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.live-events button[aria-pressed="true"] span { color: inherit; }
+.own-video { display: inline-flex; min-height: 36px; align-items: center; color: var(--accent); text-decoration: underline; text-underline-offset: 0.25em; }
 .live-layout { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 3.25rem; align-items: start; }
 .live-screen { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 28px; background: #11141d; scroll-margin: 1.5rem; }
 .live-screen iframe,
