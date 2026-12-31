@@ -819,6 +819,16 @@ html { scroll-behavior: smooth; }
 ::view-transition-old(root),
 ::view-transition-new(root) { animation-duration: 280ms; }
 
+/* Light and dark: the new colours spread out from the button. */
+.is-changing-theme::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+.is-changing-theme::view-transition-new(root) { animation: theme-spread 650ms var(--ease-in-out) both; mix-blend-mode: normal; }
+.is-changing-theme #themeIcon { display: inline-block; animation: theme-icon 650ms var(--ease-out); }
+@keyframes theme-spread {
+  from { clip-path: circle(0 at var(--theme-x) var(--theme-y)); }
+  to { clip-path: circle(var(--theme-radius) at var(--theme-x) var(--theme-y)); }
+}
+@keyframes theme-icon { from { transform: rotate(-120deg) scale(0.4); } }
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }

@@ -64,9 +64,28 @@ function applyTheme(theme, persist = false) {
 let savedTheme = null;
 try { savedTheme = window.localStorage.getItem("band-website-theme"); } catch {}
 applyTheme(savedTheme || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-themeToggleEl.addEventListener("click", () => {
-  applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark", true);
-});
+
+/** The new colours spread out from the button as a growing circle. */
+let themeTransition = null;
+function switchTheme() {
+  const update = () => applyTheme(document.body.dataset.theme === "dark" ? "light" : "dark", true);
+  if (!document.startViewTransition || reducedMotionQuery.matches) return update();
+
+  const { left, top, width, height } = themeToggleEl.getBoundingClientRect();
+  const x = left + width / 2;
+  const y = top + height / 2;
+  const root = document.documentElement;
+  root.style.setProperty("--theme-x", `${x}px`);
+  root.style.setProperty("--theme-y", `${y}px`);
+  root.style.setProperty("--theme-radius", `${Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))}px`);
+  root.classList.add("is-changing-theme");
+  const transition = document.startViewTransition(update);
+  themeTransition = transition;
+  // A quick second press cuts the first one short; that is expected, not an error.
+  transition.ready.catch(() => {});
+  transition.finished.finally(() => { if (themeTransition === transition) root.classList.remove("is-changing-theme"); });
+}
+themeToggleEl.addEventListener("click", switchTheme);
 
 // The band introduction belongs to the list view only. Hide it at once for links to a single event.
 function setEventView(isEvent) {
@@ -132,25 +151,23 @@ function setPoster({ id, title }) {
   livePosterEl.setAttribute("aria-label", `播放現場影片：${title}`);
   const image = livePosterEl.querySelector("img");
   if (id === pickedVideoId) {
-    image.onload = null;
+    image.onload = image.onerror = null;
     image.src = "images/live-poster.jpg";
     return;
   }
   setYouTubeImage(image, id);
 }
 
+/** Shows the video's own YouTube cover. Older videos lack the large sizes, and YouTube answers those with a tiny grey picture. */
 function setYouTubeImage(image, id) {
-  // YouTube answers with a tiny grey picture when a video has no large thumbnail.
-  image.onload = () => {
-    if (image.naturalWidth > 120) return;
-    image.onload = null;
-    image.src = `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+  const sizes = ["maxresdefault", "sddefault", "hqdefault"];
+  const tryNext = () => { image.src = `https://img.youtube.com/vi/${id}/${sizes.shift()}.jpg`; };
+  image.onload = image.onerror = () => {
+    if (image.naturalWidth <= 120 && sizes.length) tryNext();
+    else image.onload = image.onerror = null;
   };
-  image.src = `https://img.youtube.com/vi/${id}/maxresdefault.jpg`;
+  tryNext();
 }
-
-// Covers that already have a picture in images/ keep using it.
-const coverImages = new Map(Array.from(coversEl.querySelectorAll(".cover"), (link) => [link.dataset.videoId, link.querySelector("img").getAttribute("src")]));
 
 /** Until the spreadsheet has the list, the covers written in index.html stay. */
 function renderCovers(covers) {
@@ -165,9 +182,7 @@ function renderCovers(covers) {
     const item = document.createElement("li");
     item.innerHTML = `<a class="cover" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener noreferrer" data-video-id="${id}"><span class="cover-frame"><img width="640" height="360" loading="lazy" alt="" /></span><span class="video-title" lang="ja">${escapeHtml(title)}</span></a>`;
     if (id === playing) item.firstElementChild.setAttribute("aria-current", "true");
-    const image = item.querySelector("img");
-    if (coverImages.has(id)) image.src = coverImages.get(id);
-    else setYouTubeImage(image, id);
+    setYouTubeImage(item.querySelector("img"), id);
     return item;
   }));
 }
