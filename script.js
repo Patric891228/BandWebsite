@@ -556,10 +556,9 @@ function renderCardDate({ date, rawDate }, showYear) {
 }
 
 function renderBandStats() {
-  const years = Array.from(eventMap.values(), ({ date }) => date?.getFullYear()).filter(Boolean);
   const songNames = new Set(allData.filter((song) => song?.song).map((song) => normalizeSearch(splitSongTitle(song.song)[0])));
-  if (!years.length || !songNames.size) return;
-  bandStatsEl.textContent = `${Math.min(...years)} 年至今，${eventMap.size} 場演出，${songNames.size} 首歌。`;
+  if (!eventMap.size || !songNames.size) return;
+  bandStatsEl.textContent = `誕生於 2024 年四月，${eventMap.size} 場演出，${songNames.size} 首歌。`;
 }
 
 function getMatchingSongs(search) {
