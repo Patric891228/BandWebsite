@@ -25,7 +25,7 @@
     <button type="button" data-view="shows" aria-pressed="true">演出</button>
     <button type="button" data-view="next" aria-pressed="false">演出預告</button>
     <button type="button" data-view="covers" aria-pressed="false">翻唱影片</button>
-    <button type="button" data-view="photos" aria-pressed="false">關於忘憂的圖片</button>
+    <button type="button" data-view="photos" aria-pressed="false">首頁照片</button>
   </div>
 
   <div id="undoBox" class="undo" hidden>
@@ -84,8 +84,8 @@
   </form>
 
   <form id="photosForm" class="list-form" data-list="photos" novalidate hidden>
-    <h2>關於忘憂的圖片</h2>
-    <p>顯示在首頁最下面，最多 12 張，訪客可以左右切換。建議用橫式照片，上下或左右可能會裁掉一點。上傳的圖片任何人都看得到。</p>
+    <h2>首頁照片</h2>
+    <p>顯示在首頁最上面，由上到下就是切換的順序，第一張會最先看到，最多 12 張。建議用橫式照片，上下或左右可能會裁掉一點。照片和說明任何人都看得到。說明寫成「20260314-活動名稱-合照」，網站會自動排成日期、活動和類型。</p>
     <label class="file">從手機或電腦選圖片<input id="photoFiles" type="file" accept="image/*" multiple /></label>
     <ol class="songs"></ol>
     <div class="actions">
@@ -127,7 +127,7 @@
         <button type="button" data-remove>移除</button>
       </div>
       <img alt="" />
-      <label>圖片說明<input name="note" type="text" maxlength="150" autocomplete="off" placeholder="例如：主唱在台上唱歌" /></label>
+      <label>圖片說明<input name="note" type="text" maxlength="150" autocomplete="off" placeholder="例如：20260314-活動名稱-合照" /></label>
     </li>
   </template>
 

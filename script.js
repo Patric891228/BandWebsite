@@ -33,8 +33,8 @@ const liveTitleEl = document.getElementById("liveTitle");
 const searchSectionEl = document.querySelector(".search-section");
 const coversHeadingEl = document.getElementById("coversHeading");
 const coversEl = document.getElementById("covers");
-const aboutPhotosEl = document.getElementById("aboutPhotos");
 const photoStripEl = document.getElementById("photoStrip");
+const photoCaptionEl = document.getElementById("photoCaption");
 const photoNavEl = document.getElementById("photoNav");
 const photoCountEl = document.getElementById("photoCount");
 const nextShowEl = document.getElementById("next");
@@ -208,52 +208,72 @@ function getPhotoIndex() {
   return Math.round(photoStripEl.scrollLeft / (photoStripEl.clientWidth || 1));
 }
 
+const photoLoaders = new WeakMap();
+
+/** Notes such as "20260314-活動名稱-合照" are split up; anything else is shown as it was written. */
+function formatCaption(note) {
+  const [, year, month, day, title, kind] = /^(\d{4})(\d{2})(\d{2})\s*-\s*(.+?)(?:\s*-\s*([^-]{1,8}))?$/.exec(note) || [];
+  if (!year) return escapeHtml(note);
+  return `<span>${year}.${Number(month)}.${Number(day)}</span> ${escapeHtml(title)}${kind ? ` <span>${escapeHtml(kind)}</span>` : ""}`;
+}
+
 function updatePhotoNav() {
   const count = photoStripEl.children.length;
   const index = Math.min(getPhotoIndex(), count - 1);
   photoNavEl.hidden = count < 2;
   if (count > 1) photoStripEl.tabIndex = 0;
   else photoStripEl.removeAttribute("tabindex");
+  // The picture on screen and the next one are fetched; the rest wait until the visitor gets there.
+  Array.from(photoStripEl.children).slice(0, index + 2).forEach((item) => photoLoaders.get(item)?.());
+  const { caption } = photoStripEl.children[index].dataset;
+  if (caption !== undefined && photoCaptionEl.dataset.caption !== caption) {
+    photoCaptionEl.dataset.caption = caption;
+    photoCaptionEl.innerHTML = formatCaption(caption);
+  }
   const text = `${index + 1} / ${count}`;
   if (photoCountEl.textContent !== text) photoCountEl.textContent = text;
   photoNavEl.querySelector('[data-step="-1"]').disabled = index <= 0;
   photoNavEl.querySelector('[data-step="1"]').disabled = index >= count - 1;
 }
 
-function renderAboutPhotos(photos) {
-  const fallback = photoStripEl.firstElementChild;
+/** Until the first picture of the spreadsheet is ready, the one written in index.html stays. */
+async function renderPhotos(photos) {
   const list = (Array.isArray(photos) ? photos : []).filter(({ image }) => UPLOADED_PHOTO.test(image) || /^https:\/\//.test(image));
-  if (!list.length) return;
-  // Nothing is downloaded until the visitor gets near this part of the page.
-  const show = () => {
-    photoStripEl.replaceChildren(...list.map(({ image, note }, index) => {
-      const item = document.createElement("li");
-      const picture = document.createElement("img");
+  const items = list.map(({ image, note }, index) => {
+    const item = document.createElement("li");
+    const picture = document.createElement("img");
+    picture.className = "hero-photo";
+    picture.alt = note || `忘憂的照片 ${index + 1}`;
+    item.dataset.caption = note || "";
+    item.append(picture);
+    let loading = null;
+    const load = () => loading ||= new Promise((resolve) => {
       const drop = () => {
-        item.remove();
-        if (!photoStripEl.children.length) photoStripEl.append(fallback);
-        updatePhotoNav();
+        // Keep the last picture, so the top of the page is never empty.
+        if (item.isConnected && photoStripEl.children.length > 1) {
+          item.remove();
+          updatePhotoNav();
+        }
+        resolve(false);
       };
-      picture.width = 1280;
-      picture.height = 720;
-      picture.alt = note || `忘憂的照片 ${index + 1}`;
+      picture.addEventListener("load", () => {
+        // In tall photos people stand in the lower half, so crop more from the top.
+        picture.classList.toggle("is-tall", picture.naturalWidth / picture.naturalHeight < 1.6);
+        resolve(true);
+      }, { once: true });
       picture.addEventListener("error", drop, { once: true });
       const uploaded = UPLOADED_PHOTO.exec(image);
       if (uploaded) loadUploadedPhoto(uploaded[1]).then((src) => { picture.src = src; }, drop);
       else picture.src = image;
-      item.append(picture);
-      return item;
-    }));
-    photoStripEl.scrollLeft = 0;
-    updatePhotoNav();
-  };
-  if (!("IntersectionObserver" in window)) return show();
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
-    observer.disconnect();
-    show();
-  }, { rootMargin: "800px" });
-  observer.observe(aboutPhotosEl);
+    });
+    photoLoaders.set(item, load);
+    return item;
+  });
+  while (items.length && !await photoLoaders.get(items[0])()) items.shift();
+  if (!items.length) return;
+  photoStripEl.replaceChildren(...items);
+  photoStripEl.scrollLeft = 0;
+  updatePhotoNav();
 }
 
 photoNavEl.addEventListener("click", (event) => {
@@ -441,7 +461,7 @@ async function loadData() {
     renderNextShows(next, upcoming);
     renderCovers(covers);
     renderLiveEvents();
-    renderAboutPhotos(photos);
+    renderPhotos(photos);
     renderEvents();
     if (eventMap.size === 0) showEventEmpty("目前沒有演出資料。");
     openEventFromUrl();
