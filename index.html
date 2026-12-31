@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;500&display=swap" />
-  <link rel="stylesheet" href="style.css?v=theme-spread-1" />
+  <link rel="stylesheet" href="style.css?v=next-show-1" />
 </head>
 <body>
   <header class="site-header">
@@ -42,6 +42,11 @@
   <div id="homeIntro">
     <section class="hero">
       <div class="hero-frame"><img class="hero-photo" src="images/stage.jpg" width="1280" height="720" fetchpriority="high" alt="忘憂在 Live House 演出，藍紫色燈光下台前站滿觀眾" /></div>
+    </section>
+
+    <section class="next-show" id="next" aria-labelledby="nextHeading" hidden>
+      <h2 id="nextHeading">下一場演出</h2>
+      <ul id="nextList" class="next-list"></ul>
     </section>
 
     <section class="videos" id="live" aria-labelledby="liveHeading">
@@ -184,6 +189,6 @@
     </div>
   </footer>
 
-  <script src="script.js?v=theme-spread-1"></script>
+  <script src="script.js?v=next-show-1"></script>
 </body>
 </html>

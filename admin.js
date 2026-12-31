@@ -192,7 +192,9 @@ async function leaveEditor(next) {
 function updateMoveButtons() {
   document.querySelectorAll(".songs").forEach(({ children }) => {
     Array.from(children).forEach((item, index) => {
-      item.querySelector('[data-move="-1"]').disabled = index === 0;
+      const up = item.querySelector('[data-move="-1"]');
+      if (!up) return; // Announcements are sorted by date, so they have no move buttons.
+      up.disabled = index === 0;
       item.querySelector('[data-move="1"]').disabled = index === children.length - 1;
     });
   });
@@ -429,14 +431,17 @@ $("songs").addEventListener("click", (event) => {
 const PHOTO_EDGE = 1280;
 const PHOTO_LENGTH = 400000; // Characters of base64, about 300 KB.
 const PHOTO_LIMIT = 12;
-const lists = Object.fromEntries(["covers", "photos"].map((name) => [name, { name, form: $(`${name}Form`), rev: "", saved: "[]", latest: null }]));
+const lists = Object.fromEntries(["next", "covers", "photos"].map((name) => [name, { name, form: $(`${name}Form`), rev: "", saved: "[]", latest: null }]));
 const listItemsEl = ({ form }) => form.querySelector(".songs");
 const listMessage = ({ form }, text) => { form.querySelector(".form-message").textContent = text; };
 
 function readList(list) {
-  return Array.from(listItemsEl(list).children, (item) => list.name === "covers"
-    ? { title: tidy(item.querySelector('[name="title"]').value), link: tidy(item.querySelector('[name="link"]').value) }
-    : { image: item.dataset.image, note: tidy(item.querySelector('[name="note"]').value) });
+  // Same field order as LISTS in apps-script/Code.gs, because the two are compared as text.
+  const fields = { next: ["date", "title", "time", "place", "link"], covers: ["title", "link"], photos: ["note"] }[list.name];
+  return Array.from(listItemsEl(list).children, (item) => ({
+    ...(list.name === "photos" ? { image: item.dataset.image } : {}),
+    ...Object.fromEntries(fields.map((name) => [name, tidy(item.querySelector(`[name="${name}"]`).value)]))
+  }));
 }
 
 const isListDirty = (list) => JSON.stringify(readList(list)) !== list.saved;
@@ -494,6 +499,15 @@ function showView(view) {
 
 function validateList(list) {
   let problem = null;
+  if (list.name === "next") {
+    list.form.querySelectorAll(".songs input").forEach((input) => {
+      const value = input.value.trim();
+      const isValid = input.name === "link" ? !value || /^https?:\/\/\S+$/i.test(value) : value || !input.required;
+      if (isValid) return input.removeAttribute("aria-invalid");
+      input.setAttribute("aria-invalid", "true");
+      problem ||= { input, text: { date: "請填日期。", title: "請填活動名稱。", link: "活動連結要用 https:// 開頭。" }[input.name] };
+    });
+  }
   if (list.name === "covers") {
     list.form.querySelectorAll(".songs input").forEach((input) => {
       const isValid = input.name === "link" ? isYouTubeLink(input.value.trim()) : input.value.trim();
@@ -594,10 +608,10 @@ Object.values(lists).forEach((list) => {
   listItemsEl(list).addEventListener("click", editRow);
 });
 
-$("coversForm").querySelector("[data-add]").addEventListener("click", () => {
-  addListItem(lists.covers, {}, true).querySelector("input").focus();
+[lists.next, lists.covers].forEach((list) => list.form.querySelector("[data-add]").addEventListener("click", () => {
+  addListItem(list, {}, true).querySelector("input").focus();
   updateMoveButtons();
-});
+}));
 
 $("photoFiles").addEventListener("change", async (event) => {
   const files = Array.from(event.target.files);

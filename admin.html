@@ -23,6 +23,7 @@
 
   <div id="tabs" class="tabs" role="group" aria-label="選擇要管理的內容" hidden>
     <button type="button" data-view="shows" aria-pressed="true">演出</button>
+    <button type="button" data-view="next" aria-pressed="false">演出預告</button>
     <button type="button" data-view="covers" aria-pressed="false">翻唱影片</button>
     <button type="button" data-view="photos" aria-pressed="false">關於忘憂的圖片</button>
   </div>
@@ -60,6 +61,17 @@
     <p id="placeholder" class="placeholder">選一場演出開始修改，或新增一場。</p>
   </main>
 
+  <form id="nextForm" class="list-form" data-list="next" novalidate hidden>
+    <h2>演出預告</h2>
+    <p>顯示在首頁的「下一場演出」，依日期排列，最多顯示最近的 3 場。演出隔天會自動從網站消失，沒有預告時整塊不會顯示。</p>
+    <button type="button" data-add>新增一場預告</button>
+    <ol class="songs"></ol>
+    <div class="actions">
+      <p class="form-message" role="alert"></p>
+      <button type="submit" class="primary">儲存</button>
+    </div>
+  </form>
+
   <form id="coversForm" class="list-form" data-list="covers" novalidate hidden>
     <h2>翻唱影片</h2>
     <p>顯示在首頁的「翻唱錄影」，由上到下就是網站上的順序。</p>
@@ -81,6 +93,19 @@
       <button type="submit" class="primary">儲存</button>
     </div>
   </form>
+
+  <template id="nextTemplate">
+    <li class="song">
+      <div class="song-tools">
+        <button type="button" data-remove>移除</button>
+      </div>
+      <label>日期<input name="date" type="date" required /></label>
+      <label>活動名稱<input name="title" type="text" maxlength="100" autocomplete="off" required /></label>
+      <label>時間（可不填）<input name="time" type="text" maxlength="50" autocomplete="off" placeholder="例如：19:00 開演" /></label>
+      <label>地點（可不填）<input name="place" type="text" maxlength="100" autocomplete="off" /></label>
+      <label>活動連結（可不填）<input name="link" type="url" inputmode="url" maxlength="500" autocomplete="off" placeholder="售票頁或活動貼文的網址" /></label>
+    </li>
+  </template>
 
   <template id="coversTemplate">
     <li class="song">
@@ -142,6 +167,6 @@
       <div><button value="no">取消</button><button id="confirmYes" value="yes" class="primary"></button></div>
     </form>
   </dialog>
-  <script src="admin.js?v=3"></script>
+  <script src="admin.js?v=4"></script>
 </body>
 </html>

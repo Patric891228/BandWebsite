@@ -648,6 +648,18 @@ h2 { font-weight: 500; }
 .hero-frame { height: min(684px, 74vh); min-height: 432px; overflow: hidden; border-radius: 26px; }
 .hero-photo { width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
 
+.next-show { padding: 4rem var(--gutter) 0; }
+.next-show[hidden] { display: none; }
+.next-show h2 { margin: 0 0 1rem; font-size: 1.75rem; line-height: 1.4; letter-spacing: 0.05em; }
+.next-list { margin: 0; padding: 0; list-style: none; }
+.next-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem 2.2rem; padding: 1.4rem 2rem; border-radius: 28px; background: var(--accent-soft); }
+.next-list li + li { margin-top: 0.8rem; }
+.next-date { display: flex; min-width: 8.2rem; align-items: baseline; gap: 0.7rem; color: var(--accent); white-space: nowrap; }
+.next-day { font-size: 2.2rem; font-weight: 500; line-height: 1.2; }
+.next-info h3 { margin: 0; font-size: 1.3rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.next-info p { margin: 0; color: var(--text-subtle); line-height: 1.7; overflow-wrap: anywhere; }
+.next-link { display: inline-flex; min-height: 44px; align-items: center; padding: 0 1.3rem; border-radius: 999px; background: var(--accent); color: var(--accent-contrast); }
+.next-link:hover { text-decoration: underline; text-underline-offset: 0.25em; }
 .videos { padding: 5.5rem var(--gutter) 6rem; scroll-margin-top: -2rem; }
 .videos h2,
 .shows-heading,
@@ -1159,4 +1171,10 @@ video {
 
 @media (min-width: 640px) {
   .sm\:text-left { text-align: left; }
+}
+
+@media (max-width: 800px) {
+  .next-show { padding-top: 2.5rem; }
+  .next-list li { grid-template-columns: minmax(0, 1fr); padding: 1.2rem 1.3rem; border-radius: 22px; }
+  .next-link { justify-self: start; margin-top: 0.3rem; }
 }
