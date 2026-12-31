@@ -684,7 +684,9 @@ h2 { font-weight: 500; }
 .videos .covers-heading { margin: 3rem 0 1rem; }
 .covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
 .cover { display: block; border-radius: 20px; color: var(--text-main); }
-.cover-frame { display: block; overflow: hidden; border-radius: 20px; }
+.cover-frame { position: relative; display: block; overflow: hidden; border-radius: 20px; }
+/* Keeps the edge of pale thumbnails visible on the white page. */
+.cover-frame::after { position: absolute; inset: 0; border: 1px solid var(--panel-border); border-radius: inherit; content: ""; pointer-events: none; }
 .cover img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .cover .video-title { display: block; padding: 0.6rem 0.2rem 0; line-height: 1.5; }
 .cover:hover .video-title { text-decoration: underline; text-underline-offset: 0.25em; }
@@ -809,15 +811,18 @@ html { scroll-behavior: smooth; }
   html { scroll-behavior: auto; }
 }
 
+.band-copy p { text-wrap: pretty; }
+
 /* Wide screens: the name and menu stand beside the photo. */
 @media (min-width: 1001px) {
-  body:not(.is-event-view) .site-header { position: absolute; top: 0; left: 0; width: 236px; height: calc(min(684px, 74vh) + 48px); min-height: 480px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2.6rem; padding: 44px 0 8px 44px; background: none; }
+  body:not(.is-event-view) .site-header { position: absolute; top: 0; left: 0; width: 236px; height: calc(min(684px, 74vh) + 48px); min-height: 480px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2.6rem; padding: 44px 0 8px min(var(--gutter), 70px); background: none; }
   body:not(.is-event-view) .brand-mark { flex-direction: column; gap: 0.5rem; font-size: 2.7rem; line-height: 1.1; }
   body:not(.is-event-view) .brand-mark span { font-size: 0.98rem; letter-spacing: 0.3em; }
   .site-nav { flex-direction: column; gap: 0; margin-left: -0.9rem; }
   .site-header .theme-toggle { margin-top: auto; }
   .is-event-view .site-header .theme-toggle { margin: 0; }
-  .hero { margin-left: 216px; }
+  /* The name lines up with the sections below; on very wide screens the photo does. */
+  .hero { margin-left: max(210px, var(--gutter)); }
 }
 
 @media (max-width: 1000px) {
