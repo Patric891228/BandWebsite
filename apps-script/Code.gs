@@ -29,8 +29,13 @@ const FIRST_VIDEOS = {
 };
 const FIRST_VIDEOS_EVENT = '一輩子的少女樂團';
 
-// 首頁的翻唱影片和「關於忘憂」圖片，各用一個分頁管理，由上到下就是網站上的順序。
+// 首頁的演出預告、翻唱影片和「關於忘憂」圖片，各用一個分頁管理。影片和圖片由上到下就是網站上的順序。
 const LISTS = {
+  next: {
+    sheet: '下一場演出', label: '演出預告', limit: 20,
+    fields: ['date', 'title', 'time', 'place', 'link'], headers: ['日期', '活動名稱', '時間', '地點', '活動連結'],
+    first: []
+  },
   covers: {
     sheet: '翻唱錄影', label: '翻唱影片', limit: 40, fields: ['title', 'link'], headers: ['歌名', '影片連結'],
     first: [
@@ -72,7 +77,7 @@ function setup() {
     const list = LISTS[name];
     if (table.spreadsheet.getSheetByName(list.sheet)) return;
     const sheet = table.spreadsheet.insertSheet(list.sheet, table.spreadsheet.getSheets().length);
-    sheet.getRange(1, 1, 1 + list.first.length, 2).setValues([list.headers].concat(list.first));
+    sheet.getRange(1, 1, 1 + list.first.length, list.headers.length).setValues([list.headers].concat(list.first));
   });
   const properties = PropertiesService.getScriptProperties();
   if (!properties.getProperty('ADMIN_KEY')) properties.setProperty('ADMIN_KEY', newKey_());
@@ -157,7 +162,7 @@ function openTable_() {
   const sheets = spreadsheet.getSheets();
   for (let i = 0; i < sheets.length; i += 1) {
     const sheet = sheets[i];
-    const isOwn = [LOG_SHEET, PHOTO_SHEET, LISTS.covers.sheet, LISTS.photos.sheet].indexOf(sheet.getName()) >= 0;
+    const isOwn = [LOG_SHEET, PHOTO_SHEET].concat(Object.keys(LISTS).map(function (name) { return LISTS[name].sheet; })).indexOf(sheet.getName()) >= 0;
     if (isOwn || /^備份 /.test(sheet.getName()) || !sheet.getLastRow()) continue;
     const values = sheet.getDataRange().getValues();
     const columns = findColumns_(values[0]);
@@ -379,10 +384,18 @@ function openList_(spreadsheet, name) {
   if (columns.indexOf(-1) >= 0) return null;
   const items = values.slice(1).map(function (row) {
     const item = {};
-    config.fields.forEach(function (field, index) { item[field] = String(row[columns[index]]).trim(); });
+    config.fields.forEach(function (field, index) { item[field] = listText_(field, row[columns[index]], spreadsheet); });
     return item;
   }).filter(function (item) { return config.fields.some(function (field) { return item[field]; }); });
   return { name: name, config: config, sheet: sheet, columns: columns, height: values.length - 1, items: items, rev: hash_(items) };
+}
+
+/** 直接在試算表填的日期和時間會變成日期物件，轉回網站看得懂的文字。 */
+function listText_(field, value, spreadsheet) {
+  const timeZone = spreadsheet.getSpreadsheetTimeZone();
+  if (field === 'date') return dateText_(value, timeZone);
+  if (value instanceof Date) return Utilities.formatDate(value, timeZone, field === 'time' ? 'HH:mm' : 'yyyy-MM-dd');
+  return String(value).trim();
 }
 
 function requireList_(spreadsheet, name) {
@@ -403,6 +416,15 @@ function saveList_(body) {
       const cover = { title: text_(source.title, 150, '歌名'), link: text_(source.link, 300, '連結') };
       if (!cover.title || !cover.link) throw new Error('每支影片都要有歌名和連結。');
       return cover;
+    }
+    if (body.name === 'next') {
+      const show = {
+        date: text_(source.date, 10, '日期'), title: text_(source.title, 100, '活動名稱'), time: text_(source.time, 50, '時間'),
+        place: text_(source.place, 100, '地點'), link: text_(source.link, 500, '活動連結')
+      };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(show.date) || !show.title) throw new Error('每場預告都要有日期和活動名稱。');
+      if (show.link && !/^https?:\/\//i.test(show.link)) throw new Error('活動連結要用 https:// 開頭。');
+      return show;
     }
     const photo = { image: text_(source.image, 500, '圖片網址'), note: text_(source.note, 150, '說明') };
     if (photo.image.indexOf(PHOTO_PREFIX) === 0) {

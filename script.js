@@ -37,6 +37,8 @@ const aboutPhotosEl = document.getElementById("aboutPhotos");
 const photoStripEl = document.getElementById("photoStrip");
 const photoNavEl = document.getElementById("photoNav");
 const photoCountEl = document.getElementById("photoCount");
+const nextShowEl = document.getElementById("next");
+const nextListEl = document.getElementById("nextList");
 const themeToggleEl = document.getElementById("themeToggle");
 const themeIconEl = document.getElementById("themeIcon");
 
@@ -45,6 +47,7 @@ const dataUrl = "https://script.google.com/macros/s/AKfycbwkV_d1-Jl0dLzQLX5URCgx
 const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 const LOAD_TIMEOUT_MS = 20000;
 const LIVE_EVENT_LIMIT = 5;
+const NEXT_SHOW_LIMIT = 3;
 
 function applyTheme(theme, persist = false) {
   const isDark = theme === "dark";
@@ -410,15 +413,17 @@ async function loadData() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const result = await response.json();
     // An Apps Script that has not been updated yet answers with the songs only.
-    const { songs: data, covers, photos } = Array.isArray(result) ? { songs: result } : (result || {});
+    const { songs: data, covers, photos, next } = Array.isArray(result) ? { songs: result } : (result || {});
     if (!Array.isArray(data)) throw new Error("資料格式錯誤");
 
     allData = data.filter(Boolean).map(normalizeRow);
     eventMap = buildEventMap(allData);
+    const upcoming = takeUpcomingEvents();
     loadingEl.hidden = true;
     stopLoadingAnimation();
     eventToolsEl.hidden = true;
     renderBandStats();
+    renderNextShows(next, upcoming);
     renderCovers(covers);
     renderLiveEvents();
     renderAboutPhotos(photos);
@@ -473,6 +478,52 @@ function buildEventMap(data) {
     });
   });
   return map;
+}
+
+// Shows happen in Taiwan, so "today" follows Taiwan wherever the visitor is.
+function getTaiwanDateKey(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type).value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/**
+ * Takes shows that are not over yet out of the setlist archive, so a prepared setlist stays a surprise.
+ * Rows without a song name are only placeholders and are dropped as well.
+ */
+function takeUpcomingEvents() {
+  const today = getTaiwanDateKey();
+  const upcoming = [];
+  eventMap.forEach((event, key) => {
+    const isUpcoming = event.date && getTaiwanDateKey(event.date) >= today;
+    if (isUpcoming) upcoming.push({ date: getTaiwanDateKey(event.date), title: event.title });
+    event.songs = event.songs.filter((row) => row.song);
+    if (isUpcoming || !event.songs.length) eventMap.delete(key);
+  });
+  const archived = new Set(Array.from(eventMap.values()).flatMap((event) => event.songs));
+  allData = allData.filter((row) => archived.has(row) || (!row.title && row.song));
+  return upcoming;
+}
+
+/** Shows announced in the "下一場演出" sheet, plus any future show that is already in the setlist sheet. */
+function renderNextShows(announced, upcoming) {
+  const today = getTaiwanDateKey();
+  const shows = (Array.isArray(announced) ? announced : [])
+    .map((show) => ({ ...show, date: String(show.date || "").trim(), title: String(show.title || "").trim() }))
+    .filter(({ date, title }) => title && /^\d{4}-\d{2}-\d{2}$/.test(date) && parseDate(date) && date >= today);
+  const dates = new Set(shows.map(({ date }) => date));
+  shows.push(...upcoming.filter(({ date }) => !dates.has(date)));
+  shows.sort((a, b) => a.date.localeCompare(b.date));
+  nextListEl.replaceChildren(...shows.slice(0, NEXT_SHOW_LIMIT).map((show) => {
+    const item = document.createElement("li");
+    const date = parseDate(show.date);
+    const weekday = date.toLocaleDateString("zh-TW", { weekday: "short" });
+    const details = [show.time, show.place].map((text) => String(text || "").trim()).filter(Boolean).join("，");
+    const link = /^https?:\/\//i.test(show.link || "") ? show.link : "";
+    item.innerHTML = `<time class="next-date" datetime="${show.date}"><span class="next-day">${date.getMonth() + 1}.${date.getDate()}</span><span>${show.date === today ? "今天" : weekday}</span></time><div class="next-info"><h3>${escapeHtml(show.title)}</h3>${details ? `<p>${escapeHtml(details)}</p>` : ""}</div>${link ? `<a class="next-link" href="${escapeAttribute(link)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeAttribute(`${show.title} 的活動資訊`)}">活動資訊</a>` : ""}`;
+    return item;
+  }));
+  nextShowEl.hidden = !shows.length;
 }
 
 function getDateKey(value) {
