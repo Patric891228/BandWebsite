@@ -643,8 +643,9 @@ h2 { font-weight: 500; }
 .is-event-view #homeIntro,
 .is-event-view .shows-heading { display: none; }
 
-.hero { position: relative; }
-.hero-frame { height: min(712px, 78vh); min-height: 460px; overflow: hidden; border-radius: 40px 0 0 40px; }
+/* The photo sits in an even frame, with the same outer margin as the shows panel below. */
+.hero { position: relative; margin: 20px 20px 0; padding: 14px; border-radius: 40px; background: var(--accent-soft); }
+.hero-frame { height: min(684px, 74vh); min-height: 432px; overflow: hidden; border-radius: 26px; }
 .hero-photo { width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
 
 .videos { padding: 5.5rem var(--gutter) 6rem; scroll-margin-top: -2rem; }
@@ -810,19 +811,20 @@ html { scroll-behavior: smooth; }
 
 /* Wide screens: the name and menu stand beside the photo. */
 @media (min-width: 1001px) {
-  body:not(.is-event-view) .site-header { position: absolute; top: 0; left: 0; width: 236px; height: min(712px, 78vh); min-height: 460px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2.6rem; padding: 44px 0 8px 44px; background: none; }
+  body:not(.is-event-view) .site-header { position: absolute; top: 0; left: 0; width: 236px; height: calc(min(684px, 74vh) + 48px); min-height: 480px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2.6rem; padding: 44px 0 8px 44px; background: none; }
   body:not(.is-event-view) .brand-mark { flex-direction: column; gap: 0.5rem; font-size: 2.7rem; line-height: 1.1; }
   body:not(.is-event-view) .brand-mark span { font-size: 0.98rem; letter-spacing: 0.3em; }
   .site-nav { flex-direction: column; gap: 0; margin-left: -0.9rem; }
   .site-header .theme-toggle { margin-top: auto; }
   .is-event-view .site-header .theme-toggle { margin: 0; }
-  .hero { margin-left: 236px; }
+  .hero { margin-left: 216px; }
 }
 
 @media (max-width: 1000px) {
   .site-header { flex-wrap: wrap; justify-content: flex-start; gap: 0 1rem; padding-block: 0.6rem; }
   .site-nav { margin-left: auto; }
-  .hero-frame { height: 56vw; min-height: 340px; border-radius: 0; }
+  .hero { margin-top: 0; }
+  .hero-frame { height: 54vw; min-height: 340px; }
   .live-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .is-event-view .theme-toggle { margin-left: auto; }
 }
@@ -831,7 +833,8 @@ html { scroll-behavior: smooth; }
   body { --gutter: 20px; }
   .site-header { padding: 0.7rem 20px; }
   .brand-mark { font-size: 1.55rem; }
-  .hero-frame { height: 430px; }
+  .hero { margin-inline: 8px; padding: 8px; border-radius: 28px; }
+  .hero-frame { height: 414px; border-radius: 20px; }
   .hero-photo { object-position: 44% 0; }
   .videos { padding-block: 3.5rem; }
   .live-screen { border-radius: 22px; }
